@@ -131,7 +131,7 @@ func show_board(stage_name: String, filter_name: String, metric: String,
 	visible = true
 	_footnote.text = ""
 	_title_label.text = "BEST TIMES"
-	var rows := "[center][b]%s[/b]\n" % stage_name
+	var rows := "[center]%s\n" % stage_name
 	rows += "[color=#ffd24d]%s  —  %s[/color]\n" % [filter_name, metric]
 	rows += "[color=#888888]steer to change stage  •  up/down for difficulty"
 	rows += "  •  brake for menu[/color]\n\n[/center]"

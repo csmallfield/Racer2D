@@ -52,6 +52,8 @@ func _initialize() -> void:
 	_wires()
 	_looks()
 	_liveries()
+	_racers()
+	_type()
 	_every_stage_runs()
 	print("ALL CHECKS PASSED" if fails == 0 else "%d CHECK(S) FAILED" % fails)
 	quit(1 if fails > 0 else 0)
@@ -236,6 +238,37 @@ func _liveries() -> void:
 	for i in range(main.rivals.rivals.size()):
 		seen[cat.get_def("rival_%d" % i).texture] = true
 	_ok(seen.size() == main.rivals.rivals.size(), "every rival's car is distinct")
+
+
+func _racers() -> void:
+	print("=== racers ===")
+	var roster: Array = root.get_node("GameConfig").race.roster
+	var bodies := {}
+	var fair := true
+	var striped := true
+	var tallest := 0.0
+	for i in range(roster.size()):
+		var prof: Resource = roster[i]
+		bodies[prof.car_body] = true
+		striped = striped and cat.SLOT_STRIPE in cat.art(prof.car_body).get_source()
+		cat.register_player_from_profile(0, prof)
+		var def: Dictionary = cat.get_def("player_0")
+		fair = fair and def.world_w == cat.PLAYER_W and def.world_l == 200.0
+		tallest = maxf(tallest, def.world_h)
+	_ok(bodies.size() == roster.size(), "%d racers, %d different cars" % [roster.size(), bodies.size()])
+	_ok(fair, "and one collision size between them")
+	_ok(striped, "every racer wears a stripe")
+	_ok(tallest < 400.0, "none is tall enough to hide the road from its driver")
+
+
+func _type() -> void:
+	print("=== type ===")
+	var font: Font = main.views[0].hud.time_label.get_theme_font("font")
+	_ok(font.resource_path == "res://assets/fonts/racing.tres", "the HUD uses the racing face")
+	var widths := {}
+	for d in "0123456789":
+		widths[font.get_string_size(d, HORIZONTAL_ALIGNMENT_LEFT, -1, 80).x] = true
+	_ok(widths.size() == 1, "all digits are one width, so the clock holds still")
 
 
 func _every_stage_runs() -> void:

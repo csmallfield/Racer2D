@@ -55,7 +55,6 @@ static func ease_in_out_curve(a: float, b: float, percent: float) -> float:
 func _make_point(y: float, z: float) -> Dictionary:
 	return {
 		"world": {"x": 0.0, "y": y, "z": z},
-		"camera": {"x": 0.0, "y": 0.0, "z": 0.0},
 		"screen": {"x": 0.0, "y": 0.0, "w": 0.0, "scale": 0.0},
 	}
 
@@ -191,10 +190,21 @@ func add_boost_pickup(seg_index: int, offset: float) -> void:
 func add_sprite(seg_index: int, sprite_name: String, offset: float) -> void:
 	if seg_index < 0 or seg_index >= segments.size():
 		return
-	segments[seg_index].sprites.append({
-		"name": sprite_name, "offset": offset,
-		"z": float(seg_index) * SEGMENT_LENGTH,
-	})
+	segments[seg_index].sprites.append(make_prop(sprite_name, offset,
+			float(seg_index) * SEGMENT_LENGTH))
+
+
+## A roadside prop. The derived fields are worked out here because the
+## renderer reads thousands of these a frame.
+static func make_prop(sprite_name: String, offset: float, z: float, size := 1.0,
+		flip := false) -> Dictionary:
+	var def := SpriteCatalog.get_def(sprite_name)
+	return {
+		"name": sprite_name, "def": def, "offset": offset, "z": z, "size": size, "flip": flip,
+		"t": fposmod(z, SEGMENT_LENGTH) / SEGMENT_LENGTH,      # how far into its slice
+		"w": def.world_w * size, "h": def.world_h * size,
+		"hit_w": float(def.get("hit_w", def.world_w)) * size,
+	}
 
 
 ## Scatter one sprite type along a range of segments.
@@ -232,3 +242,8 @@ func finalize() -> void:
 		segments[i].special = "start"
 	for i in range(segments.size() - RUMBLE_LENGTH * 2, segments.size()):
 		segments[i].special = "finish"
+	# Neighbours share an edge, so they share its projection: the renderer works
+	# each one out once. Not across the lap seam, where the edge is a whole
+	# track length apart in z.
+	for i in range(1, segments.size()):
+		segments[i].p1.screen = segments[i - 1].p2.screen

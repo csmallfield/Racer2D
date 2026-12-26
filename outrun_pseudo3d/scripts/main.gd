@@ -202,7 +202,9 @@ func _draw_distance_for(rect: Rect2, count: int) -> int:
 	var dd_base: int = GameConfig.camera.draw_distance
 	if count <= 1:
 		return dd_base
-	return int(dd_base * (0.66 if rect.size.x >= get_viewport_rect().size.x else 0.45))
+	# A split view has fewer pixels to resolve the distance with, so it can stop
+	# sooner, but not so soon that the fog hides the next corner.
+	return int(dd_base * (0.85 if rect.size.x >= get_viewport_rect().size.x else 0.7))
 
 
 ## Resize the existing views in place after a window / logical-frame change.

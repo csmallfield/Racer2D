@@ -198,10 +198,9 @@ static func _register_traffic() -> void:
 # === FIXED ENTRIES ===
 
 static func _build_all() -> void:
-	_cache["player"] = {
-		"texture": _racer_texture("car_arrow", PLAYER_COLORS[0]),
-		"world_w": 520.0, "world_h": 300.0, "world_l": 200.0, "collidable": false,
-	}
+	_cache["player"] = _racer_def(_racer_texture("car_arrow", PLAYER_COLORS[0]),
+			PLAYER_W, PLAYER_COLORS[0])
+	_cache["player"].collidable = false
 	_register_traffic()
 	_cache["boost_pickup"] = {
 		"texture": art("boost"),
@@ -209,55 +208,51 @@ static func _build_all() -> void:
 	}
 
 
-# === RIVALS ===
+# === RACERS ===
 
-## Register (or re-register) a rival's sprite from its profile: car_texture if
-## the profile assigns one, otherwise its body painted in the livery color.
-## map_color always follows the profile (progress-bar dot).
-static func register_rival(index: int, profile: RivalProfile) -> void:
-	get_def("player")   # ensure the base catalog is built first
-	var tex: Texture2D = profile.car_texture
-	if tex == null:
-		tex = _racer_texture(profile.car_body, profile.color)
-	_cache["rival_%d" % index] = {
-		"texture": tex,
-		"world_w": 510.0, "world_h": 295.0, "world_l": 200.0, "collidable": true,
-		"map_color": profile.color,
-	}
+## Every racer is as wide as every other, whatever they drive: collision comes
+## from this, so a small car is a look and not an advantage. Height follows the
+## artwork.
+const PLAYER_W := 520.0
+const RIVAL_W := 510.0
 
-
-## Per-player liveries for split screen: player_0..player_3 share the
-## player car's world size; colors are fixed (P1 red, P2 blue, P3 green,
-## P4 yellow) and drive both the sprite and progress-bar markers.
+## Fallback paint for a player slot with no racer chosen (P1 red, P2 blue,
+## P3 green, P4 yellow).
 const PLAYER_COLORS: Array[Color] = [
 	Color(0.85, 0.12, 0.12), Color(0.15, 0.35, 0.95),
 	Color(0.1, 0.8, 0.3), Color(0.95, 0.85, 0.1),
 ]
 
 
+## map_color is the progress-bar dot.
+static func _racer_def(tex: Texture2D, width: float, color: Color) -> Dictionary:
+	return {
+		"texture": tex, "world_w": width,
+		"world_h": width * tex.get_height() / tex.get_width(),
+		"world_l": 200.0, "collidable": true, "map_color": color,
+	}
+
+
+## The car a racer drives: finished art if the profile has any, otherwise
+## their body in their paint.
+static func racer_car(profile: RivalProfile) -> Texture2D:
+	if profile.car_texture != null:
+		return profile.car_texture
+	return _racer_texture(profile.car_body, profile.color)
+
+
+static func register_rival(index: int, profile: RivalProfile) -> void:
+	get_def("player")   # ensure the base catalog is built first
+	_cache["rival_%d" % index] = _racer_def(racer_car(profile), RIVAL_W, profile.color)
+
+
 static func register_player(index: int) -> void:
 	get_def("player")
 	var color := PLAYER_COLORS[index % PLAYER_COLORS.size()]
-	_cache["player_%d" % index] = {
-		"texture": _racer_texture("car_arrow", color),
-		"world_w": 520.0, "world_h": 300.0, "world_l": 200.0, "collidable": true,
-		"map_color": color,
-	}
+	_cache["player_%d" % index] = _racer_def(_racer_texture("car_arrow", color), PLAYER_W, color)
 
 
-## Register a player slot's car from a chosen racer profile: real art if the
-## profile assigns car_texture, otherwise its body in the livery color.
-## Lets a player drive their selected racer instead of the fixed slot livery.
+## Put a player slot in their chosen racer's car.
 static func register_player_from_profile(index: int, profile: RivalProfile) -> void:
 	get_def("player")
-	var tex: Texture2D = profile.car_texture
-	if tex == null:
-		tex = _racer_texture(profile.car_body, profile.color)
-	_cache["player_%d" % index] = {
-		"texture": tex,
-		"world_w": 520.0, "world_h": 300.0, "world_l": 200.0, "collidable": true,
-		"map_color": profile.color,
-	}
-
-
-## Tower block with a lit-window grid — city skyline placeholder.
+	_cache["player_%d" % index] = _racer_def(racer_car(profile), PLAYER_W, profile.color)

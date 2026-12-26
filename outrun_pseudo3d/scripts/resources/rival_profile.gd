@@ -13,9 +13,10 @@ extends Resource
 ## when nothing needs dodging.
 @export_range(-0.85, 0.85) var preferred_lane := 0.4
 ## Which car SVG in assets/sprites/ they drive, painted in `color`.
-@export_enum("car_arrow", "car_spyder", "car_gt") var car_body := "car_arrow"
-## Optional finished sprite, used instead of car_body. World size stays
-## 510x295 units.
+@export_enum("car_arrow", "car_spyder", "car_gt", "car_delta", "car_proto", "car_rally",
+		"car_bubble", "car_tuner", "car_pickup") var car_body := "car_arrow"
+## Optional finished sprite, used instead of car_body. Drawn at the same width
+## as every other racer; height follows the image.
 @export var car_texture: Texture2D
 
 @export_group("Boost")

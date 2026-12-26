@@ -144,8 +144,14 @@ and mipmaps are ordinary import settings.
 
 **Cars** are also SVG, but recoloured at runtime: the exact hex colours listed
 as `SLOT_*` in `sprite_catalog.gd` are swapped for the racer's paint and for
-the stage's sky. A racer picks a body with `car_body` on their profile, or
-`car_texture` overrides it with finished art.
+the stage's sky. Each of the nine racers has a body of their own, set with
+`car_body` on their profile; `car_texture` overrides it with finished art. All
+are drawn, and collide, at the same width: the choice is a look, not an edge.
+The racer select screen shows the car until a profile has a portrait or
+illustration.
+
+**Type** is Saira Black Italic (`assets/fonts/`, SIL Open Font License) with
+fixed-width digits. `Settings` sets it as the default for the whole game.
 
 **Lighting** happens in `sprite_lit.gdshader`: palette grading, edge light and
 fog. Bright saturated pixels count as light sources and are left alone, which

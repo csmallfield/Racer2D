@@ -138,12 +138,9 @@ func _put(sprite: String, seg: int, offset: float, size := 0.0) -> Dictionary:
 	if def.world_h * size > TALL and absf(offset) > 1.8 and _hides_road(seg, offset, half):
 		return {}
 	var facing: String = def.get("flip", "")
-	var entry := {
-		"name": sprite, "def": def, "offset": offset, "size": size,
-		"flip": offset > 0.0 if facing == "road" else (facing == "any" and _rng.randf() < 0.5),
-		"z": (float(seg) + _rng.randf()) * TrackBuilder.SEGMENT_LENGTH,
-		"hit_w": float(def.get("hit_w", def.world_w)) * size,
-	}
+	var flip: bool = offset > 0.0 if facing == "road" else (facing == "any" and _rng.randf() < 0.5)
+	var entry := TrackBuilder.make_prop(sprite, offset,
+			(float(seg) + _rng.randf()) * TrackBuilder.SEGMENT_LENGTH, size, flip)
 	if def.collidable and absf(offset) - half < REACH:
 		_segments[seg].sprites.append(entry)
 	else:

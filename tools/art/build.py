@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEST = os.path.join(HERE, "..", "..", "outrun_pseudo3d", "assets", "sprites")
 KEEP = set()
 
-CARS = "car_arrow car_spyder car_gt car_van car_sedan".split()
+CARS = "car_arrow car_spyder car_gt car_delta car_proto car_rally car_bubble car_tuner car_pickup car_van car_sedan".split()
 # name -> raster scale. Near props need more source pixels than far ones.
 NEAR = """palm_a palm_b tree_b bush_a bush_flower grass_tuft grass_dry rock_a_grey rock_b_grey rock_a_red
 rock_b_red beach_bar parasol_pink parasol_teal sailboat sign_palm sign_chevron saguaro_a saguaro_b
@@ -56,6 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
     sys.path.insert(0, HERE)
     sys.dont_write_bytecode = True
     import city  # noqa: F401  (imports stages and kit; each writes its sprites)
+    import cars  # noqa: F401
     os.makedirs(DEST, exist_ok=True)
     for n in list(USED) + CARS:
         out = os.path.join(DEST, n + ".svg")

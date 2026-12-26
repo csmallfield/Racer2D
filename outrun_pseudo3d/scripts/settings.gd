@@ -46,7 +46,17 @@ var _mat: ShaderMaterial
 var _applying_display := false
 
 
+## One typeface for the whole game. Set here rather than in Project Settings,
+## which would load it before a fresh checkout has imported it. The built-in
+## font stays behind it for symbols the racing face lacks (menu arrows).
+func _use_racing_font() -> void:
+	var font: FontVariation = load("res://assets/fonts/racing.tres")
+	font.fallbacks = [ThemeDB.fallback_font]
+	ThemeDB.get_default_theme().default_font = font
+
+
 func _ready() -> void:
+	_use_racing_font()
 	_layer = CanvasLayer.new()
 	_layer.layer = 100
 	add_child(_layer)

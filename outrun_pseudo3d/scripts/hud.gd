@@ -1,7 +1,7 @@
 class_name HudLayer
 extends CanvasLayer
-## Simple arcade HUD: speed (bottom-left), timer (top-center),
-## stage name (top-left), big center message, control hints (bottom).
+## Arcade HUD: speed (bottom-left), timer (top-center), stage name (top-left),
+## big center message, control hints (bottom).
 ##
 ## Elements are authored in 1920x1080 design units but placed as insets from
 ## the edges of the ACTUAL viewport, at one uniform scale. That matters twice
@@ -11,11 +11,14 @@ extends CanvasLayer
 ## from the top-left alone left the corner readouts stranded mid-screen.
 
 var speed_label: Label
+var speed_unit: Label
+var time_caption: Label
 var time_label: Label
 var stage_label: Label
 var message_label: Label
 var hint_label: Label
 var position_label: Label
+var position_total: Label
 var lap_label: Label
 var flash_label: Label
 var race_time_label: Label
@@ -25,6 +28,14 @@ var _flash_t := 0.0
 var track_bar: TrackBar
 var boost_bar: BoostBar
 
+## The type is Saira Black Italic with tabular figures (Settings sets it for the
+## whole game): every digit is the same width, so the clock and speed do not
+## shiver as they count.
+const GOLD := Color(1.0, 0.86, 0.25)
+const INK := Color(0.09, 0.03, 0.17, 0.95)     # outline and shadow
+## Split views are half height, which would halve the readouts too. Give back
+## some of it: there is room, and they are read at a glance.
+const SPLIT_BOOST := 1.3
 const DESIGN := Vector2(1920.0, 1080.0)
 const H_LEFT := 0
 const H_CENTER := 1
@@ -40,33 +51,40 @@ var _items: Array = []
 
 
 func _ready() -> void:
-	stage_label = _make_label(H_LEFT, V_TOP, Vector2(36, 24), Vector2(900, 60),
-			39, HORIZONTAL_ALIGNMENT_LEFT, Color(1, 1, 1))
-	time_label = _make_label(H_CENTER, V_TOP, Vector2(0, 21), Vector2(1920, 90),
-			66, HORIZONTAL_ALIGNMENT_CENTER, Color(1, 0.9, 0.3))
-	speed_label = _make_label(H_LEFT, V_BOTTOM, Vector2(36, 30), Vector2(600, 75),
-			54, HORIZONTAL_ALIGNMENT_LEFT, Color(1, 1, 1))
+	stage_label = _make_label(H_LEFT, V_TOP, Vector2(36, 24), Vector2(760, 60),
+			34, HORIZONTAL_ALIGNMENT_LEFT, Color(1, 1, 1))
+	time_caption = _make_label(H_CENTER, V_TOP, Vector2(0, 12), Vector2(1920, 40),
+			24, HORIZONTAL_ALIGNMENT_CENTER, Color(1, 1, 1))
+	time_label = _make_label(H_CENTER, V_TOP, Vector2(0, 36), Vector2(1920, 96),
+			82, HORIZONTAL_ALIGNMENT_CENTER, GOLD)
+	# Right-aligned against its unit, so the unit holds still at any speed.
+	speed_label = _make_label(H_LEFT, V_BOTTOM, Vector2(36, 24), Vector2(170, 96),
+			84, HORIZONTAL_ALIGNMENT_RIGHT, Color(1, 1, 1))
+	speed_unit = _make_label(H_LEFT, V_BOTTOM, Vector2(216, 18), Vector2(160, 48),
+			32, HORIZONTAL_ALIGNMENT_LEFT, GOLD)
 	message_label = _make_label(H_CENTER, V_TOP, Vector2(0, 420), Vector2(1920, 150),
 			84, HORIZONTAL_ALIGNMENT_CENTER, Color(1, 1, 1))
-	lap_label = _make_label(H_RIGHT, V_BOTTOM, Vector2(36, 114), Vector2(600, 60),
-			40, HORIZONTAL_ALIGNMENT_RIGHT, Color(0.9, 0.9, 0.95))
-	position_label = _make_label(H_RIGHT, V_BOTTOM, Vector2(36, 30), Vector2(600, 84),
-			60, HORIZONTAL_ALIGNMENT_RIGHT, Color(1, 0.9, 0.3))
-	flash_label = _make_label(H_CENTER, V_TOP, Vector2(0, 570), Vector2(1920, 60),
-			39, HORIZONTAL_ALIGNMENT_CENTER, Color(1, 0.9, 0.3))
-	race_time_label = _make_label(H_CENTER, V_TOP, Vector2(0, 108), Vector2(1920, 45),
-			30, HORIZONTAL_ALIGNMENT_CENTER, Color(1, 1, 1, 0.85))
+	lap_label = _make_label(H_RIGHT, V_BOTTOM, Vector2(36, 126), Vector2(600, 60),
+			36, HORIZONTAL_ALIGNMENT_RIGHT, Color(1, 1, 1))
+	position_label = _make_label(H_RIGHT, V_BOTTOM, Vector2(132, 24), Vector2(400, 96),
+			84, HORIZONTAL_ALIGNMENT_RIGHT, GOLD)
+	position_total = _make_label(H_RIGHT, V_BOTTOM, Vector2(36, 18), Vector2(92, 48),
+			32, HORIZONTAL_ALIGNMENT_LEFT, Color(1, 1, 1))
+	flash_label = _make_label(H_CENTER, V_TOP, Vector2(0, 570), Vector2(1920, 66),
+			46, HORIZONTAL_ALIGNMENT_CENTER, GOLD)
+	race_time_label = _make_label(H_CENTER, V_TOP, Vector2(0, 128), Vector2(1920, 45),
+			32, HORIZONTAL_ALIGNMENT_CENTER, Color(1, 1, 1))
 	boost_bar = BoostBar.new()
 	boost_bar.visible = false
 	add_child(boost_bar)
-	_track(boost_bar, H_LEFT, V_BOTTOM, Vector2(36, 119), Vector2(300, 21))
+	_track(boost_bar, H_LEFT, V_BOTTOM, Vector2(36, 126), Vector2(300, 24))
 	track_bar = TrackBar.new()
 	track_bar.visible = false
 	add_child(track_bar)
 	_track(track_bar, H_CENTER, V_BOTTOM, Vector2(0, 69), Vector2(1200, 18))
 	_make_leaderboard()
-	hint_label = _make_label(H_RIGHT, V_BOTTOM, Vector2(12, 6), Vector2(1908, 45),
-			24, HORIZONTAL_ALIGNMENT_RIGHT, Color(1, 1, 1, 0.7))
+	hint_label = _make_label(H_CENTER, V_BOTTOM, Vector2(0, 6), Vector2(1920, 45),
+			22, HORIZONTAL_ALIGNMENT_CENTER, Color(1, 1, 1, 0.7))
 	hint_label.text = "P1 WASD+Shift / pad1  \u2022  P2 Arrows+Ctrl / pad2  \u2022  R restart  \u2022  P pause  \u2022  Esc menu"
 	_place_all()
 
@@ -88,9 +106,19 @@ func _place_all() -> void:
 	if not is_inside_tree():
 		return
 	var vp := get_viewport().get_visible_rect().size
-	_k = minf(vp.x / DESIGN.x, vp.y / DESIGN.y)
+	var base := minf(vp.x / DESIGN.x, vp.y / DESIGN.y)
+	var boosted := base
+	if vp.y < get_tree().root.get_visible_rect().size.y * 0.75:
+		boosted *= SPLIT_BOOST
 	for it in _items:
 		var node: Control = it.node
+		# Anything that can run the full width of the view stays at base size, and
+		# so does the flash, which would otherwise slide down onto the car.
+		_k = base if node in [message_label, flash_label, hint_label,
+				board_bg, board_label] else boosted
+		if node == track_bar:
+			# Whatever is left between the speed and the position.
+			it.size.x = minf(1200.0, vp.x / _k - 680.0)
 		var w: float = float(it.size.x) * _k
 		var h: float = float(it.size.y) * _k
 		var inset: Vector2 = it.inset
@@ -111,9 +139,16 @@ func _place_all() -> void:
 				node.add_theme_font_size_override(String(key),
 						maxi(10, int(float(font) * _k)))
 			if node is Label:
+				# Outline grows with the type: one weight for all of it would
+				# clog the small captions.
 				node.add_theme_constant_override("outline_size",
-						maxi(4, int(12.0 * _k)))
-	track_bar.k = _k
+						maxi(3, int(clampf(font * 0.24, 6.0, 18.0) * _k)))
+				var drop := maxi(1, int(font * 0.055 * _k))
+				node.add_theme_constant_override("shadow_offset_x", drop)
+				node.add_theme_constant_override("shadow_offset_y", drop)
+				node.add_theme_constant_override("shadow_outline_size",
+						node.get_theme_constant("outline_size"))
+	track_bar.k = boosted
 	track_bar.queue_redraw()
 	boost_bar.queue_redraw()
 
@@ -123,19 +158,23 @@ func _make_label(h: int, v: int, inset: Vector2, size: Vector2, font_size: int,
 		align: HorizontalAlignment, color: Color) -> Label:
 	var l := Label.new()
 	l.horizontal_alignment = align
+	l.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM if v == V_BOTTOM else VERTICAL_ALIGNMENT_TOP
 	l.add_theme_color_override("font_color", color)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
+	l.add_theme_color_override("font_outline_color", INK)
+	l.add_theme_color_override("font_shadow_color", INK)
 	add_child(l)
 	_track(l, h, v, inset, size, font_size, ["font_size"])
 	return l
 
 
 func set_speed(kmh: int) -> void:
-	speed_label.text = "%d km/h" % kmh
+	speed_label.text = str(kmh)
+	speed_unit.text = "KM/H"
 
 
 func set_time(seconds: float) -> void:
 	time_label.text = "%d" % int(ceil(maxf(0.0, seconds)))
+	time_caption.text = "TIME"
 
 
 func set_stage(stage_name: String) -> void:
@@ -149,6 +188,7 @@ func set_message(text: String) -> void:
 ## Reset per-race HUD elements (position, flash) between modes/menu.
 func clear_race_ui() -> void:
 	position_label.text = ""
+	position_total.text = ""
 	lap_label.text = ""
 	flash_label.text = ""
 	_flash_t = 0.0
@@ -161,7 +201,8 @@ func set_lap(current: int, total: int) -> void:
 
 
 func set_position_rank(rank: int, total: int) -> void:
-	position_label.text = "%s / %d" % [ordinal(rank), total]
+	position_label.text = ordinal(rank).to_upper()
+	position_total.text = "/ %d" % total
 
 
 ## Short race message ("PASSED VIPER!") that fades after a moment.
@@ -210,7 +251,7 @@ func _make_leaderboard() -> void:
 ## entries: sorted array of {name, time, is_player}; the player row is
 ## highlighted. Shown until hide_leaderboard().
 func show_leaderboard(entries: Array, title: String = "RACE RESULTS") -> void:
-	var rows := "[center][b]%s[/b]\n\n[/center]" % title
+	var rows := "[center]%s\n\n[/center]" % title
 	rows += "[table=3]"
 	for i in range(entries.size()):
 		var e: Dictionary = entries[i]

@@ -77,7 +77,7 @@ def spyder():
     b.append(rect(170,92,62,22,'#100c1c',8)+rect(288,92,62,22,'#100c1c',8))
     b.append(path('M10 152Q14 122 60 114L140 106H380L460 114Q506 122 510 152V208L494 228H26L10 208Z',B))
     b.append(path('M10 152Q14 122 60 114L140 106H380L460 114Q506 122 510 152Q470 132 390 128H130Q50 132 10 152Z',Lc)); b.append(path('M140 106H380L460 114Q486 118 498 130Q450 118 380 114H140Q80 118 40 124Q50 116 60 114Z',SA))
-    b.append(path('M10 152Q20 146 34 142V228H26L10 208Z',D)); b.append(rect(34,154,452,46,'#08090f',6))
+    b.append(path('M10 152Q20 146 34 142V228H26L10 208Z',D)); b.append(path('M226 106H256L254 154H219ZM268 106H280L281 154H267Z',ST)); b.append(rect(34,154,452,46,'#08090f',6))
     for i in range(5): b.append(rect(170,159+i*8.4,180,3.6,'#2a2e42'))
     for x in (42,358):
         b.append(rect(x,159,120,36,'#8c0a1c',4)); b.append(rect(x+(4 if x<200 else 40),163,76,28,LAMP,3)); b.append(rect(x+(84 if x<200 else 4),163,32,28,'#ffa024',3)); b.append(rect(x+(12 if x<200 else 60),167,40,8,LAMPH,2))

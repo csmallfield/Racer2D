@@ -8,9 +8,9 @@ extends CanvasLayer
 ##
 ## Purely presentation + local input. main.gd owns state; it calls open()/frame()
 ## /close() and receives the result via _racer_select_done / _racer_select_cancel.
-## Placeholder art: when a profile leaves portrait/illustration null, the tile /
-## panel falls back to a flat block in the profile's livery color, so real art
-## can be dropped into the .tres later with no code change.
+## When a profile leaves portrait/illustration null, the tile / panel shows the
+## racer's car on a block of their livery color, so real art can be dropped into
+## the .tres later with no code change.
 
 const COLS := 3
 const TILE_W := 300.0
@@ -37,7 +37,6 @@ var _title: Label
 var _name: Label
 var _illus_bg: ColorRect
 var _illus: TextureRect
-var _illus_tag: Label
 var _stat_pips: Dictionary = {}      # stat key -> Array[ColorRect] (5 pips)
 
 const PLAYER_TINT: Array[Color] = [
@@ -158,13 +157,9 @@ func _refresh() -> void:
 	var prof: RivalProfile = _roster[_cursor]
 	_name.text = String(prof.display_name)
 	_illus_bg.color = _placeholder_color(prof)
-	if prof.illustration != null:
-		_illus.texture = prof.illustration
-		_illus.visible = true
-		_illus_tag.visible = false
-	else:
-		_illus.visible = false
-		_illus_tag.visible = true
+	# Until there is an illustration, show the car they drive.
+	_illus.texture = prof.illustration if prof.illustration != null \
+			else SpriteCatalog.racer_car(prof)
 	_set_pips("speed", int(prof.stat_speed))
 	_set_pips("accel", int(prof.stat_accel))
 	_set_pips("handling", int(prof.stat_handling))
@@ -208,13 +203,6 @@ func _build_static() -> void:
 	_illus.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_illus.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	_add(_illus)
-
-	_illus_tag = _label("CHARACTER + CAR\nILLUSTRATION", 32, HORIZONTAL_ALIGNMENT_CENTER)
-	_illus_tag.position = _illus_bg.position
-	_illus_tag.size = _illus_bg.size
-	_illus_tag.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	_illus_tag.add_theme_color_override("font_color", Color(1, 1, 1, 0.7))
-	_add(_illus_tag)
 
 	# --- Stat bars ---
 	var stats := [["SPEED", "speed"], ["ACCEL", "accel"], ["HANDLING", "handling"]]
@@ -266,12 +254,12 @@ func _build_grid() -> void:
 		_tiles.append(tile)
 
 		var portrait := TextureRect.new()
-		portrait.position = pos
-		portrait.size = Vector2(TILE_W, TILE_H)
+		portrait.position = pos + Vector2(14, 12)
+		portrait.size = Vector2(TILE_W - 28, TILE_H - 62)
 		portrait.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		portrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		portrait.visible = prof.portrait != null
-		portrait.texture = prof.portrait
+		portrait.texture = prof.portrait if prof.portrait != null \
+				else SpriteCatalog.racer_car(prof)
 		_add(portrait)
 		_portraits.append(portrait)
 

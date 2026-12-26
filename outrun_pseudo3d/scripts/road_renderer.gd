@@ -66,8 +66,14 @@ var _look: StageLook             # what this view is showing, blends included
 var _blend := StageLook.new()    # reused while a transition is under way
 var _step := {}                  # LookTimeline.at() for this view
 var _theme: Dictionary = {}      # flat road colours, rebuilt when _step changes
-var _ground_pts := PackedVector2Array()
-var _ground_cols := PackedColorArray()
+## The road is drawn as three batches of flat quads, in this order. A polygon
+## per slice, kerb and lane line came to hundreds of draws per view, which was
+## most of the frame in split screen.
+var _road := QuadBatch.new()
+var _ground := QuadBatch.new()   # grid and checker
+var _bore := QuadBatch.new()     # tunnel ceiling and walls
+var _fog := PackedFloat32Array() # fog by distance in segments
+var _shades: Array = []          # slice colours by distance and stripe; see _road_colors()
 var _last_pole := {}             # farther telegraph pole, waiting for its wire
 
 
@@ -115,6 +121,7 @@ func _sync_look() -> void:
 		_look = _blend
 	_theme = main.level.theme.duplicate()
 	_theme.merge(_look.theme(), true)
+	_shades.clear()
 	_light.set_shader_parameter("fog_color", _rgb(_look.fog))
 	_light.set_shader_parameter("grade_shadow", _rgb(_look.grade_shadow))
 	_light.set_shader_parameter("grade_light", _rgb(_look.grade_light))
@@ -216,21 +223,27 @@ func _draw_background(w: float, h: float) -> void:
 
 # === ROAD + SPRITES ===
 
-func _project(p: Dictionary, cam_x: float, cam_y: float, cam_z: float, w: float, h: float) -> void:
-	p.camera.x = p.world.x - cam_x
-	p.camera.y = p.world.y - cam_y
-	p.camera.z = p.world.z - cam_z
-	var z: float = max(p.camera.z, 0.0001)
-	p.screen.scale = camera_depth / z
+## Screen position of a slice edge. cam_x already includes the curve so far.
+func _project(p: Dictionary, cam_x: float, cam_y: float, z: float, w: float, h: float) -> void:
+	var screen: Dictionary = p.screen
+	var sc := camera_depth / maxf(z, 0.0001)
+	screen.scale = sc
 	# Rounding avoids sub-pixel seam lines between adjacent road slices.
-	p.screen.x = roundf(w * 0.5 + p.screen.scale * p.camera.x * _ref_w * 0.5)
-	p.screen.y = roundf(h * 0.5 - (p.screen.scale * p.camera.y + _pitch) * h * 0.5)
-	p.screen.w = roundf(p.screen.scale * ROAD_WIDTH * _ref_w * 0.5)
+	screen.x = roundf(w * 0.5 - sc * cam_x * _ref_w * 0.5)
+	screen.y = roundf(h * 0.5 - (sc * (p.world.y - cam_y) + _pitch) * h * 0.5)
+	screen.w = roundf(sc * ROAD_WIDTH * _ref_w * 0.5)
 
 
-func _fog_amount(n: int) -> float:
-	var d := float(n) / float(draw_distance)
-	return 1.0 - 1.0 / exp(d * d * cs.fog_density)
+## Per-distance tables, rebuilt only when the draw distance or the look moves.
+func _sync_tables() -> void:
+	if _fog.size() != draw_distance:
+		_fog.resize(draw_distance)
+		for n in range(draw_distance):
+			var d := float(n) / float(draw_distance)
+			_fog[n] = 1.0 - 1.0 / exp(d * d * cs.fog_density)
+		_shades.clear()
+	if _shades.is_empty():
+		_shades.resize(draw_distance * 2)
 
 
 func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
@@ -270,48 +283,59 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 	# grass that bleeds in near the exit (kills the flashing mouth) and nearer
 	# slices correctly overlap farther ones.
 	var tunnel_slices: Array = []
-	_ground_pts.clear()
-	_ground_cols.clear()
+	var tunnel_fog: Array[float] = []
+	_road.clear()
+	_ground.clear()
+	_bore.clear()
+	_sync_tables()
 
+	var cam_x := player.x * ROAD_WIDTH
+	var base_index: int = base.index
+	var looped := false
 	for n in range(draw_distance):
-		var seg: Dictionary = segments[(base.index + n) % seg_count]
-		seg.looped = seg.index < base.index
+		var i := base_index + n
+		if i >= seg_count:
+			i -= seg_count
+			looped = true
+		var seg: Dictionary = segments[i]
+		seg.looped = looped
 		seg.clip = maxy
-		var cam_z_off := track_len if seg.looped else 0.0
+		var cam_z := player.position_z - (track_len if looped else 0.0)
+		var z1 := i * seg_len - cam_z
 
-		_project(seg.p1, player.x * ROAD_WIDTH - x, cam_y, player.position_z - cam_z_off, w, h)
-		_project(seg.p2, player.x * ROAD_WIDTH - x - dx, cam_y, player.position_z - cam_z_off, w, h)
+		if n == 0 or i == 0:      # otherwise the last slice already did this edge
+			_project(seg.p1, cam_x - x, cam_y, z1, w, h)
+		_project(seg.p2, cam_x - x - dx, cam_y, z1 + seg_len, w, h)
 		x += dx
 		dx += seg.curve
 
-		if seg.p1.camera.z <= camera_depth \
-				or seg.p2.screen.y >= maxy \
-				or seg.p2.screen.y >= seg.p1.screen.y:
+		var y2: float = seg.p2.screen.y
+		if z1 <= camera_depth or y2 >= maxy or y2 >= seg.p1.screen.y:
 			continue
 
+		var c := _road_colors(seg, n, th)
 		if not apron_drawn:
-			_draw_apron(seg, w, h, _fog_amount(n), th)
+			_draw_apron(seg, w, h, c)
 			apron_drawn = true
-		_draw_segment(seg, w, h, _fog_amount(n), th)
-		if seg.get("tunnel", false):
-			tunnel_slices.append({"seg": seg, "fog": _fog_amount(n)})
-		maxy = seg.p2.screen.y
+		_draw_segment(seg, w, _fog[n], c)
+		if seg.tunnel:
+			tunnel_slices.append(seg)
+			tunnel_fog.append(_fog[n])
+		maxy = y2
 
-	if not _ground_pts.is_empty():
-		_flush_ground()
+	# Tunnel enclosures go far->near, on top of the road pass so exterior grass
+	# can't overpaint the bore.
+	for i in range(tunnel_slices.size() - 1, -1, -1):
+		_draw_tunnel(tunnel_slices[i], h, tunnel_fog[i], th)
+
+	var ci := get_canvas_item()
+	_road.submit(ci)
+	_ground.submit(ci)
+	_bore.submit(ci)
 
 	# Eased, because a crest coming into view can move the far edge in steps.
 	var gap := clampf(maxy / h - 0.5 + _pitch * 0.5, 0.0, 0.4)
 	_valley = lerpf(_valley, gap, 1.0 - exp(-get_process_delta_time() * 6.0))
-
-	# --- Pass 1b: tunnel enclosure (ceiling + walls), far->near, on top of
-	# the road pass so exterior grass can't overpaint the bore. ---
-	for i in range(tunnel_slices.size() - 1, -1, -1):
-		var ts: Dictionary = tunnel_slices[i]
-		var tseg: Dictionary = ts.seg
-		_draw_tunnel(tseg, h, ts.fog, th,
-				tseg.p1.screen.x, tseg.p1.screen.y, tseg.p1.screen.w,
-				tseg.p2.screen.x, tseg.p2.screen.y, tseg.p2.screen.w)
 
 	# --- Pass 2: sprites and cars, back to front (painter's algorithm).
 	# The local player is interleaved at his TRUE depth (player_z() ahead
@@ -324,8 +348,11 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 	RenderingServer.canvas_item_clear(_canvas)
 	_last_pole = {}
 	for n in range(draw_distance - 1, 0, -1):
-		var seg: Dictionary = segments[(base.index + n) % seg_count]
-		var fog := _fog_amount(n)
+		var seg: Dictionary = segments[(base_index + n) % seg_count]
+		var bare: bool = seg.decor.is_empty() and seg.sprites.is_empty()
+		if n != player_rel and bare and seg.cars.is_empty() and seg.pickups.is_empty():
+			continue
+		var fog := _fog[n]
 		var car_light := Color(CAR_LIGHT, fog)
 		var prop_light := Color(PROP_LIGHT, fog)
 
@@ -360,9 +387,8 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 			var py: float = seg.p1.screen.y - hover * psc * h * 0.5
 			_draw_sprite(SpriteCatalog.get_def("boost_pickup"), psc, px, py, seg.clip, w, prop_light)
 
-		if seg.get("tunnel", false):
-			continue   # no roadside billboards inside the bore
-		if fog < FOG_CULL:
+		# No roadside billboards inside a tunnel.
+		if not bare and fog < FOG_CULL and not seg.tunnel:
 			_draw_props(seg.decor, seg, w, prop_light)
 			_draw_props(seg.sprites, seg, w, prop_light)
 
@@ -370,28 +396,51 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 		_draw_player(w, h)
 
 
-## Roadside props for one segment, each at its own depth within it.
+## Roadside props for one segment, each at its own depth within it. This is the
+## busiest loop in the game: _draw_sprite() with everything a prop never needs
+## taken out.
 func _draw_props(props: Array, seg: Dictionary, w: float, light: Color) -> void:
 	if props.is_empty():
 		return
 	var near: Dictionary = seg.p1.screen
 	var far: Dictionary = seg.p2.screen
-	var lateral := ROAD_WIDTH * _ref_w * 0.5
+	var sc1: float = near.scale
+	var sc2: float = far.scale
+	var x1: float = near.x
+	var x2: float = far.x
+	var y1: float = near.y
+	var y2: float = far.y
+	var clip_y: float = seg.clip
+	var half := _ref_w * 0.5
 	for spr in props:
-		var t := fposmod(float(spr.z), TrackBuilder.SEGMENT_LENGTH) / TrackBuilder.SEGMENT_LENGTH
-		var sc: float = lerpf(near.scale, far.scale, t)
-		var x: float = lerpf(near.x, far.x, t) + sc * float(spr.offset) * lateral
+		var t: float = spr.t
+		var k := lerpf(sc1, sc2, t) * half        # pixels per world unit here
+		var x := lerpf(x1, x2, t) + k * float(spr.offset) * ROAD_WIDTH
 		if spr.has("wired"):
-			_draw_wires(spr, x, lerpf(near.y, far.y, t), sc * _ref_w * 0.5, seg.clip, light.a)
-		# Reject on x before anything else: with scenery this wide, most
-		# nearby props are off to the side of the frame.
-		var def: Dictionary = spr.def if spr.has("def") else SpriteCatalog.get_def(spr.name)
-		var size: float = spr.get("size", 1.0)
-		var reach: float = def.world_w * size * sc * _ref_w * 0.25
-		if x + reach < 0.0 or x - reach > w:
+			_draw_wires(spr, x, lerpf(y1, y2, t), k, clip_y, light.a)
+		# Reject on x before anything else: with scenery this wide, most nearby
+		# props are off to the side of the frame.
+		var dw: float = spr.w * k
+		if x + dw * 0.5 < 0.0 or x - dw * 0.5 > w or dw < 1.5:
 			continue
-		_draw_sprite(def, sc * size, x, lerpf(near.y, far.y, t), seg.clip, w, light,
-				-1.0, spr.get("flip", false))
+		var dh: float = spr.h * k
+		var top := lerpf(y1, y2, t) - dh
+		if dh < 1.5 or (clip_y > 0.0 and top >= clip_y):
+			continue
+		var def: Dictionary = spr.def
+		var tex: Texture2D = def.texture
+		light.b = minf(1.0, RIM_FULL_WIDTH / float(def.world_w))
+		var left := x - dw * 0.5
+		if spr.flip:
+			dw = -dw          # a negative width mirrors in place
+		if clip_y > 0.0 and top + dh > clip_y:     # standing behind a nearer crest
+			var shown := (clip_y - top) / dh
+			RenderingServer.canvas_item_add_texture_rect_region(_canvas,
+					Rect2(left, top, dw, dh * shown), tex.get_rid(),
+					Rect2(0, 0, tex.get_width(), tex.get_height() * shown), light)
+		else:
+			RenderingServer.canvas_item_add_texture_rect(_canvas,
+					Rect2(left, top, dw, dh), tex.get_rid(), false, light)
 
 
 ## Telegraph wires. Poles arrive far to near, so each one hangs a pair from
@@ -440,9 +489,15 @@ func _draw_world_car(car: Dictionary, seg: Dictionary, light: Color,
 	_draw_sprite(SpriteCatalog.get_def(car.sprite), sc, sx, sy, seg.clip, w, light, air_px)
 
 
-## Fogged grass/road/rumble colors for a segment (specials included).
-func _road_colors(seg: Dictionary, fog: float, th: Dictionary) -> Dictionary:
-	var light: bool = seg.color == 0
+## Fogged [grass, road, rumble, lane] for a slice `n` segments away. Plain
+## slices come from a table: only two stripes exist at any distance.
+func _road_colors(seg: Dictionary, n: int, th: Dictionary) -> PackedColorArray:
+	var stripe: int = seg.color
+	var plain: bool = seg.special == "" and not seg.tunnel
+	if plain and _shades[n * 2 + stripe] != null:
+		return _shades[n * 2 + stripe]
+
+	var light := stripe == 0
 	var grass: Color = th.grass_light if light else th.grass_dark
 	var road: Color = th.road_light if light else th.road_dark
 	var rumble: Color = th.rumble_light if light else th.rumble_dark
@@ -456,55 +511,47 @@ func _road_colors(seg: Dictionary, fog: float, th: Dictionary) -> Dictionary:
 		road = th.checkpoint if th.has("checkpoint") else th.start
 		rumble = th.checkpoint if th.has("checkpoint") else th.start
 	# Tunnel interior: sink the surface toward the dark as the mouth fades in.
-	if seg.get("tunnel", false) and seg.tunnel_shade > 0.0:
+	if seg.tunnel and seg.tunnel_shade > 0.0:
 		var sh: float = seg.tunnel_shade
 		grass = grass.lerp(th.get("tunnel_floor", Color(0.07, 0.07, 0.09)), sh)
 		road = road.lerp(th.get("tunnel_road", Color(0.14, 0.14, 0.17)), sh)
 		rumble = rumble.lerp(th.get("tunnel_rumble", Color(0.32, 0.10, 0.10)), sh)
-	var fogc: Color = th.fog
-	return {
-		"grass": grass.lerp(fogc, fog),
-		"road": road.lerp(fogc, fog),
-		"rumble": rumble.lerp(fogc, fog),
-	}
+	var haze: Color = th.fog
+	var fog := _fog[n]
+	var out := PackedColorArray([grass.lerp(haze, fog), road.lerp(haze, fog),
+			rumble.lerp(haze, fog), (th.lane as Color).lerp(haze, fog)])
+	if plain:
+		_shades[n * 2 + stripe] = out
+	return out
 
 
 ## The gap between the first drawn slice and the screen bottom (opens up on
 ## climbs, where near road projects up-screen) — without this the car sits
 ## on a featureless band visibly above the road. Extrudes the nearest
 ## segment's near edge straight down to the bottom of the frame.
-func _draw_apron(seg: Dictionary, w: float, h: float, fog: float,
-		th: Dictionary) -> void:
-	var y1: float = seg.p1.screen.y
-	if y1 >= h:
+func _draw_apron(seg: Dictionary, w: float, h: float, c: PackedColorArray) -> void:
+	var s: Dictionary = seg.p1.screen
+	if s.y >= h:
 		return
-	var c := _road_colors(seg, fog, th)
-	draw_rect(Rect2(0, y1, w, h - y1), c.grass)
-	_draw_ribbon(seg.p1.screen.x, h, seg.p1.screen.w,
-			seg.p1.screen.x, y1, seg.p1.screen.w,
-			c.road, c.rumble, false, c.road)
+	_road.quad(0.0, w, h, 0.0, w, s.y, c[0])
+	_draw_ribbon(s.x, h, s.w, s.x, s.y, s.w, c, false)
 
 
-func _draw_segment(seg: Dictionary, w: float, h: float, fog: float,
-		th: Dictionary) -> void:
-	var c := _road_colors(seg, fog, th)
-	var grass: Color = c.grass
-	var road: Color = c.road
-	var rumble: Color = c.rumble
-
-	var x1: float = seg.p1.screen.x
-	var y1: float = seg.p1.screen.y
-	var w1: float = seg.p1.screen.w
-	var x2: float = seg.p2.screen.x
-	var y2: float = seg.p2.screen.y
-	var w2: float = seg.p2.screen.w
+func _draw_segment(seg: Dictionary, w: float, fog: float, c: PackedColorArray) -> void:
+	var near: Dictionary = seg.p1.screen
+	var far: Dictionary = seg.p2.screen
+	var x1: float = near.x
+	var y1: float = near.y
+	var w1: float = near.w
+	var x2: float = far.x
+	var y2: float = far.y
+	var w2: float = far.w
 
 	# Grass strip for this slice. (Inside a tunnel _road_colors has already
 	# turned this into the dark floor, and it sits BELOW the slice's far edge,
-	# so it never covers the bright exit further down the bore.) The ceiling
-	# and walls are drawn later in Pass 1b, on top of exterior geometry.
-	draw_rect(Rect2(0, y2, w, y1 - y2), grass)
-	if not seg.get("tunnel", false):
+	# so it never covers the bright exit further down the bore.)
+	_road.quad(0.0, w, y1, 0.0, w, y2, c[0])
+	if not seg.tunnel:
 		if _look.sea_from > 0.0:
 			_draw_sea(seg.index, w, fog, x1, y1, w1, x2, y2, w2)
 		if _look.grid:
@@ -512,9 +559,7 @@ func _draw_segment(seg: Dictionary, w: float, h: float, fog: float,
 		if _look.checker:
 			_add_checker(seg.index, fog, x1, y1, w1, x2, y2, w2)
 
-	var draw_lanes: bool = seg.color == 0 and seg.special == ""
-	var lane_col: Color = th.lane.lerp(th.fog, fog)
-	_draw_ribbon(x1, y1, w1, x2, y2, w2, road, rumble, draw_lanes, lane_col)
+	_draw_ribbon(x1, y1, w1, x2, y2, w2, c, seg.color == 0 and seg.special == "")
 
 
 ## The shoreline wanders with segment index; both edges of a slice ask for
@@ -533,17 +578,15 @@ func _draw_sea(index: int, w: float, fog: float, x1: float, y1: float, w1: float
 	# Water keeps a little colour at the horizon, or it turns into sky.
 	var water: Color = (_look.sea_light if (index >> 1) % 2 else _look.sea_dark) \
 			.lerp(_look.fog, fog * 0.8)
-	_quad(a - 0.16 * w1, y1, maxf(w, a), y1, maxf(w, b), y2, b - 0.16 * w2, y2, foam)
-	_quad(a, y1, maxf(w, a), y1, maxf(w, b), y2, b, y2, water)
+	_road.quad(a - 0.16 * w1, maxf(w, a), y1, b - 0.16 * w2, maxf(w, b), y2, foam)
+	_road.quad(a, maxf(w, a), y1, b, maxf(w, b), y2, water)
 	if index % 5 < 2:      # glints
 		var g := 0.5 + fposmod(index * 0.618, 1.0) * 5.0
-		_quad(a + g * w1, y1, a + (g + 0.9) * w1, y1, b + (g + 0.9) * w2, y2, b + g * w2, y2,
+		_road.quad(a + g * w1, a + (g + 0.9) * w1, y1, b + g * w2, b + (g + 0.9) * w2, y2,
 				water.lerp(foam, 0.55))
 
 
-## Neon grid lines for one slice. Collected and drawn in a single call: a
-## polygon each would be several thousand draws a frame. Slices never overlap
-## (each starts at the last one's clip line), so batching keeps the order.
+## Neon grid lines for one slice.
 func _add_grid(index: int, w: float, fog: float, x1: float, y1: float, w1: float,
 		x2: float, y2: float, w2: float) -> void:
 	if fog > 0.95:
@@ -557,15 +600,15 @@ func _add_grid(index: int, w: float, fog: float, x1: float, y1: float, w1: float
 			var a := x1 + side * w1
 			var b := x2 + side * w2
 			if maxf(a, b) > -t1 and minf(a, b) < w + t1:
-				_ground_quad(a - t1, a + t1, y1, b + t2, b - t2, y2, col)
+				_ground.quad(a - t1, a + t1, y1, b - t2, b + t2, y2, col)
 	if index % _look.grid_every == 0:
 		var y := y1 - clampf((y1 - y2) * 0.22, 1.5, 9.0)
 		var kerb := w1 * 1.17
-		_ground_quad(0.0, maxf(x1 - kerb, 0.0), y1, maxf(x1 - kerb, 0.0), 0.0, y, col)
-		_ground_quad(minf(x1 + kerb, w), w, y1, w, minf(x1 + kerb, w), y, col)
+		_ground.quad(0.0, maxf(x1 - kerb, 0.0), y1, 0.0, maxf(x1 - kerb, 0.0), y, col)
+		_ground.quad(minf(x1 + kerb, w), w, y1, minf(x1 + kerb, w), w, y, col)
 
 
-## Two rows of tiles along each verge, batched like the grid.
+## Two rows of tiles along each verge.
 func _add_checker(index: int, fog: float, x1: float, y1: float, w1: float,
 		x2: float, y2: float, w2: float) -> void:
 	if fog > 0.9:
@@ -579,31 +622,23 @@ func _add_checker(index: int, fog: float, x1: float, y1: float, w1: float,
 		for k in range(2):
 			var o := side * (FROM + k * TILE)
 			var p := side * (FROM + (k + 1) * TILE)
-			_ground_quad(x1 + o * w1, x1 + p * w1, y1, x2 + p * w2, x2 + o * w2, y2,
+			_ground.quad(x1 + o * w1, x1 + p * w1, y1, x2 + o * w2, x2 + p * w2, y2,
 					a if (row + k) % 2 == 0 else b)
-
-
-func _ground_quad(ax: float, bx: float, y1: float, cx: float, dx: float, y2: float,
-		col: Color) -> void:
-	var a := Vector2(ax, y1)
-	var c := Vector2(cx, y2)
-	_ground_pts.append_array([a, Vector2(bx, y1), c, a, c, Vector2(dx, y2)])
-	for i in range(6):
-		_ground_cols.append(col)
-
-
-func _flush_ground() -> void:
-	var idx := PackedInt32Array(range(_ground_pts.size()))
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _ground_pts, _ground_cols)
 
 
 ## Roof and walls for one tunnel slice. The ceiling is the road quad mirrored
 ## up by the projected ceiling height; the walls join the road edges to the
 ## ceiling edges. Everything converges to the vanishing point exactly like the
 ## road, so nearer slices frame the bright opening at the far end for free.
-func _draw_tunnel(seg: Dictionary, h: float, fog: float, th: Dictionary,
-		x1: float, y1: float, w1: float,
-		x2: float, y2: float, w2: float) -> void:
+func _draw_tunnel(seg: Dictionary, h: float, fog: float, th: Dictionary) -> void:
+	var near: Dictionary = seg.p1.screen
+	var far: Dictionary = seg.p2.screen
+	var x1: float = near.x
+	var y1: float = near.y
+	var w1: float = near.w
+	var x2: float = far.x
+	var y2: float = far.y
+	var w2: float = far.w
 	var hgt: float = seg.tunnel_h
 	var sh: float = seg.tunnel_shade
 	# World height -> screen rise uses the same factor as elevation projection.
@@ -617,48 +652,66 @@ func _draw_tunnel(seg: Dictionary, h: float, fog: float, th: Dictionary,
 	wall = th.fog.lerp(wall, sh).lerp(th.fog, fog)
 	ceil = th.fog.lerp(ceil, sh).lerp(th.fog, fog)
 
-	# Ceiling (near-left, near-right, far-right, far-left).
-	_quad(x1 - w1, y1 - cd1, x1 + w1, y1 - cd1,
-			x2 + w2, y2 - cd2, x2 - w2, y2 - cd2, ceil)
-	# Left wall (road edge up to ceiling edge).
-	_quad(x1 - w1, y1, x2 - w2, y2, x2 - w2, y2 - cd2, x1 - w1, y1 - cd1, wall)
-	# Right wall.
-	_quad(x1 + w1, y1, x2 + w2, y2, x2 + w2, y2 - cd2, x1 + w1, y1 - cd1, wall)
+	_bore.quad(x1 - w1, x1 + w1, y1 - cd1, x2 - w2, x2 + w2, y2 - cd2, ceil)
+	# Walls: road edge up to ceiling edge.
+	for side: float in [-1.0, 1.0]:
+		var a := x1 + side * w1
+		var b := x2 + side * w2
+		_bore.quad4(Vector2(a, y1), Vector2(b, y2), Vector2(b, y2 - cd2), Vector2(a, y1 - cd1), wall)
 
 
 ## One road ribbon: rumble strips, surface, lane lines.
 func _draw_ribbon(x1: float, y1: float, w1: float, x2: float, y2: float,
-		w2: float, road: Color, rumble: Color, draw_lanes: bool,
-		lane_col: Color) -> void:
-	# Rumble strips.
+		w2: float, c: PackedColorArray, draw_lanes: bool) -> void:
+	# Rumble strips: one quad, with the road laid over its middle.
 	var r1 := w1 / maxf(6.0, 2.0 * LANES) * _look.kerb_width
 	var r2 := w2 / maxf(6.0, 2.0 * LANES) * _look.kerb_width
-	_quad(x1 - w1 - r1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - r2, y2, rumble)
-	_quad(x1 + w1 + r1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + r2, y2, rumble)
-
-	# Road surface.
-	_quad(x1 - w1, y1, x1 + w1, y1, x2 + w2, y2, x2 - w2, y2, road)
+	_road.quad(x1 - w1 - r1, x1 + w1 + r1, y1, x2 - w2 - r2, x2 + w2 + r2, y2, c[2])
+	_road.quad(x1 - w1, x1 + w1, y1, x2 - w2, x2 + w2, y2, c[1])
 
 	# Lane lines on light stripes only (classic dashed look).
 	if draw_lanes:
-		var l1 := w1 / maxf(32.0, 8.0 * LANES)
-		var l2 := w2 / maxf(32.0, 8.0 * LANES)
-		var lw1 := w1 * 2.0 / LANES
-		var lw2 := w2 * 2.0 / LANES
-		var lx1 := x1 - w1 + lw1
-		var lx2 := x2 - w2 + lw2
-		for _lane in range(1, LANES):
-			_quad(lx1 - l1 * 0.5, y1, lx1 + l1 * 0.5, y1,
-					lx2 + l2 * 0.5, y2, lx2 - l2 * 0.5, y2, lane_col)
-			lx1 += lw1
-			lx2 += lw2
+		var l1 := w1 / maxf(32.0, 8.0 * LANES) * 0.5
+		var l2 := w2 / maxf(32.0, 8.0 * LANES) * 0.5
+		for lane in range(1, LANES):
+			var o := lane * 2.0 / LANES - 1.0
+			_road.quad(x1 + o * w1 - l1, x1 + o * w1 + l1, y1,
+					x2 + o * w2 - l2, x2 + o * w2 + l2, y2, c[3])
 
 
-func _quad(ax: float, ay: float, bx: float, by: float,
-		cx: float, cy: float, dx: float, dy: float, col: Color) -> void:
-	var pts := PackedVector2Array([
-		Vector2(ax, ay), Vector2(bx, by), Vector2(cx, cy), Vector2(dx, dy)])
-	draw_polygon(pts, PackedColorArray([col]))
+## Flat-coloured quads collected into one draw call. Triangles in a call are
+## drawn in order, so later quads still cover earlier ones.
+class QuadBatch:
+	static var _order := PackedInt32Array()   # 0 1 2, 0 2 3, 4 5 6, ... shared by all
+	var _pts := PackedVector2Array()
+	var _cols := PackedColorArray()
+
+	func clear() -> void:
+		_pts.clear()
+		_cols.clear()
+
+	## Level near and far edges: (near left, near right, y), (far left, far right, y).
+	func quad(l1: float, r1: float, y1: float, l2: float, r2: float, y2: float, c: Color) -> void:
+		_pts.append(Vector2(l1, y1))
+		_pts.append(Vector2(r1, y1))
+		_pts.append(Vector2(r2, y2))
+		_pts.append(Vector2(l2, y2))
+		_cols.append(c)
+		_cols.append(c)
+		_cols.append(c)
+		_cols.append(c)
+
+	func quad4(a: Vector2, b: Vector2, c: Vector2, d: Vector2, col: Color) -> void:
+		_pts.append_array([a, b, c, d])
+		_cols.append_array([col, col, col, col])
+
+	func submit(ci: RID) -> void:
+		var quads := _pts.size() / 4
+		if quads == 0:
+			return
+		for q in range(_order.size() / 6, quads):
+			_order.append_array([q * 4, q * 4 + 1, q * 4 + 2, q * 4, q * 4 + 2, q * 4 + 3])
+		RenderingServer.canvas_item_add_triangle_array(ci, _order.slice(0, quads * 6), _pts, _cols)
 
 
 ## Draws one billboard sprite bottom-anchored at (x, y), scaled by the
@@ -666,8 +719,7 @@ func _quad(ax: float, ay: float, bx: float, by: float,
 ## air_px >= 0 marks a car: a soft ground shadow is drawn at road level
 ## (shrinking with height) and the sprite is raised by the air offset.
 func _draw_sprite(def: Dictionary, scale_factor: float, x: float, y: float,
-		clip_y: float, w: float, light: Color, air_px: float = -1.0,
-		flip: bool = false) -> void:
+		clip_y: float, w: float, light: Color, air_px: float = -1.0) -> void:
 	var dest_w: float = def.world_w * scale_factor * _ref_w * 0.5
 	var dest_h: float = def.world_h * scale_factor * _ref_w * 0.5
 	if dest_w < 1.5 or dest_h < 1.5 or x + dest_w * 0.5 < 0.0 or x - dest_w * 0.5 > w:
@@ -690,9 +742,8 @@ func _draw_sprite(def: Dictionary, scale_factor: float, x: float, y: float,
 
 	var tex: Texture2D = def.texture
 	light.b = minf(1.0, RIM_FULL_WIDTH / float(def.world_w))
-	# A negative width mirrors the sprite in place.
 	RenderingServer.canvas_item_add_texture_rect_region(_canvas,
-			Rect2(x - dest_w * 0.5, dest_y, -dest_w if flip else dest_w, dest_h * visible_ratio),
+			Rect2(x - dest_w * 0.5, dest_y, dest_w, dest_h * visible_ratio),
 			tex.get_rid(),
 			Rect2(0, 0, tex.get_width(), tex.get_height() * visible_ratio), light)
 
