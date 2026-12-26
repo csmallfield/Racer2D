@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 220 400" width="220" height="400">
+<ellipse cx="110" cy="390" rx="96" ry="11" fill="#0a1420" fill-opacity=".28"/>
+<path d="M52 340L66 96L88 124L108 78L132 112L150 88L168 120V340H52Z" fill="#a89ac8" />
+<rect x="54" y="132" width="7" height="204" rx="0" fill="#6a5a9a" />
+<rect x="62" y="132" width="8" height="204" rx="0" fill="#a89ac8" />
+<rect x="74" y="132" width="7" height="204" rx="0" fill="#6a5a9a" />
+<rect x="82" y="132" width="8" height="204" rx="0" fill="#a89ac8" />
+<rect x="94" y="132" width="7" height="204" rx="0" fill="#6a5a9a" />
+<rect x="102" y="132" width="8" height="204" rx="0" fill="#e0d4f0" />
+<rect x="114" y="132" width="7" height="204" rx="0" fill="#6a5a9a" />
+<rect x="122" y="132" width="8" height="204" rx="0" fill="#e0d4f0" />
+<rect x="134" y="132" width="7" height="204" rx="0" fill="#a89ac8" />
+<rect x="142" y="132" width="8" height="204" rx="0" fill="#fff8ff" />
+<rect x="154" y="132" width="7" height="204" rx="0" fill="#a89ac8" />
+<rect x="162" y="132" width="8" height="204" rx="0" fill="#fff8ff" />
+<rect x="36" y="340" width="148" height="18" rx="7" fill="#e0d4f0" />
+<rect x="120" y="340" width="64" height="18" rx="7" fill="#fff8ff" />
+<rect x="22" y="358" width="176" height="32" rx="0" fill="#a89ac8" />
+<rect x="118" y="358" width="80" height="32" rx="0" fill="#e0d4f0" />
+<rect x="22" y="358" width="176" height="6" rx="0" fill="#fff8ff" />
+<path d="M60 340Q90 270 78 210Q120 160 100 100" fill="none" stroke="#1fae8a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" />
+<ellipse cx="66" cy="314" rx="13" ry="7" transform="rotate(30 66 314)" fill="#17866e"/>
+<ellipse cx="83" cy="282" rx="13" ry="7" transform="rotate(-30 83 282)" fill="#3fe0a0"/>
+<ellipse cx="100" cy="250" rx="13" ry="7" transform="rotate(30 100 250)" fill="#17866e"/>
+<ellipse cx="71" cy="218" rx="13" ry="7" transform="rotate(-30 71 218)" fill="#3fe0a0"/>
+<ellipse cx="88" cy="186" rx="13" ry="7" transform="rotate(30 88 186)" fill="#17866e"/>
+<ellipse cx="105" cy="154" rx="13" ry="7" transform="rotate(-30 105 154)" fill="#3fe0a0"/>
+<ellipse cx="76" cy="122" rx="13" ry="7" transform="rotate(30 76 122)" fill="#17866e"/>
+</svg>

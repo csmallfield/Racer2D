@@ -39,6 +39,9 @@ var _shake_t := 0.0              # boost-ignition camera shake remaining
 ## offset, which in this projection IS a small-angle pitch. Positive = nose
 ## down (looking into a descent). See _update_pitch().
 var _pitch := 0.0
+## How far the visible ground stops short of the horizon, in frame heights.
+## Above 0 when looking down a descent. See _draw_background().
+var _valley := 0.0
 var _ref_w := 1920.0             # aspect-locked width (16:9 of height): ALL
 								 # world scaling uses this, so wide viewports
 								 # (2P split) keep the 1P composition and the
@@ -59,10 +62,13 @@ var _light := ShaderMaterial.new()
 var _smooth := ColorRect.new()
 var _glow := ColorRect.new()
 var _glow_copy := BackBufferCopy.new()
-var _look: StageLook             # null on stages still using theme + background
-var _look_level: TrackLevel      # which level _look was read from
-var _grid_pts := PackedVector2Array()
-var _grid_cols := PackedColorArray()
+var _look: StageLook             # what this view is showing, blends included
+var _blend := StageLook.new()    # reused while a transition is under way
+var _step := {}                  # LookTimeline.at() for this view
+var _theme: Dictionary = {}      # flat road colours, rebuilt when _step changes
+var _ground_pts := PackedVector2Array()
+var _ground_cols := PackedColorArray()
+var _last_pole := {}             # farther telegraph pole, waiting for its wire
 
 
 func _ready() -> void:
@@ -89,26 +95,33 @@ func _add_pass(rect: ColorRect, shader: String) -> void:
 
 func _place_passes(vp: Vector2) -> void:
 	_smooth.visible = Settings.finish
-	_glow.visible = Settings.finish and _look != null and _look.glow > 0.0
+	_glow.visible = Settings.finish and _look.glow > 0.0
 	_glow_copy.visible = _glow.visible
 	for rect: ColorRect in [_smooth, _glow]:
 		rect.position = -position      # stay put while the view shakes
 		rect.size = vp
 
 
-## Pick up the current level's art direction. Cheap to call every frame.
+## Work out this view's look. Per view, not per level, because a leader can be
+## in the sunset while someone else is still in daylight.
 func _sync_look() -> void:
-	if _look_level == main.level:
+	var step: Dictionary = main.look_timeline.at(main.find_segment(player.position_z).index)
+	if not _theme.is_empty() and step.hash() == _step.hash():
 		return
-	_look_level = main.level
-	_look = main.level.look
-	var l := _look if _look != null else StageLook.new()
-	_light.set_shader_parameter("grade_shadow", _rgb(l.grade_shadow))
-	_light.set_shader_parameter("grade_light", _rgb(l.grade_light))
-	_light.set_shader_parameter("grade_amount", l.grade_amount)
-	_light.set_shader_parameter("rim_color", _rgb(l.rim_color))
-	_light.set_shader_parameter("rim_amount", l.rim_amount)
-	(_glow.material as ShaderMaterial).set_shader_parameter("glow", l.glow)
+	_step = step
+	_look = step.from
+	if step.to != null:
+		StageLook.mix(step.from, step.to, step.t, _blend)
+		_look = _blend
+	_theme = main.level.theme.duplicate()
+	_theme.merge(_look.theme(), true)
+	_light.set_shader_parameter("fog_color", _rgb(_look.fog))
+	_light.set_shader_parameter("grade_shadow", _rgb(_look.grade_shadow))
+	_light.set_shader_parameter("grade_light", _rgb(_look.grade_light))
+	_light.set_shader_parameter("grade_amount", _look.grade_amount)
+	_light.set_shader_parameter("rim_color", _rgb(_look.rim_color))
+	_light.set_shader_parameter("rim_amount", _look.rim_amount)
+	(_glow.material as ShaderMaterial).set_shader_parameter("glow", _look.glow)
 
 
 static func _rgb(c: Color) -> Vector3:
@@ -182,104 +195,23 @@ func _draw() -> void:
 		return
 	var vp := get_viewport_rect().size
 	_ref_w = minf(vp.x, vp.y * 16.0 / 9.0)
-	# Resolve the palette once per frame so the background and the road agree.
 	_sync_look()
-	var th := _resolve_theme()
 	_update_pitch()
-	_light.set_shader_parameter("fog_color", _rgb(th.fog))   # keyframes can move it
 	_place_passes(vp)
-	_draw_background(vp.x, vp.y, th)
-	_draw_road_and_sprites(vp.x, vp.y, th)
+	_draw_background(vp.x, vp.y)
+	_draw_road_and_sprites(vp.x, vp.y, _theme)
 
 
-## The active theme this frame. If the level has palette keyframes, blend them
-## against THIS view's player position (so a leading car can be in sunset while
-## a trailing car is still in daylight). Falls back to the static level theme.
-## For race-long progression on a circuit, replace player.position_z here with
-## the player's total distance (laps * track_length + position_z) before the
-## segment lookup.
-func _resolve_theme() -> Dictionary:
-	var tl: PaletteTimeline = main.palette_timeline
-	if tl == null or not tl.has_keyframes():
-		return main.level.theme
-	return tl.resolve(main.find_segment(player.position_z).index)
-
-
-# === BACKGROUND ===
-
-func _draw_background(w: float, h: float, th: Dictionary) -> void:
+func _draw_background(w: float, h: float) -> void:
 	# Clamped to the frame: the sky and ground fills are drawn as rects from
 	# it, so an off-screen horizon would produce inverted rectangles rather
 	# than simply scrolling out of view.
 	var horizon := clampf(h * 0.5 - _pitch * h * 0.5, 0.0, h)
-	if _look != null:
-		StageBackdrop.draw(self, w, h, horizon, _look, hill_offset)
-		return
-	# Sky gradient.
-	var pts := PackedVector2Array([
-		Vector2(0, 0), Vector2(w, 0), Vector2(w, horizon), Vector2(0, horizon)])
-	var cols := PackedColorArray([th.sky_top, th.sky_top, th.sky_bottom, th.sky_bottom])
-	draw_polygon(pts, cols)
-	# Sun (behind any parallax layers, so ridgelines occlude it).
-	draw_circle(Vector2(w * 0.72, h * 0.18), h * 0.08, th.sun)
-	# Distant ground fill below the horizon. This also hides the gap that
-	# opens up between the road top and the horizon on downhills (Lotus trick).
-	draw_rect(Rect2(0, horizon, w, h - horizon), th.grass_dark.lerp(th.fog, 0.85))
-
-	# Sprite parallax layers if the level defines them; otherwise the classic
-	# procedural hill silhouette.
-	var layers: Array = main.level.background
-	if layers.is_empty():
-		_draw_procedural_hills(w, h, horizon, th)
-	else:
-		for layer in layers:
-			_draw_parallax_layer(layer, w, h, th)
-
-
-## One tileable background layer, scrolled horizontally by the accumulated
-## curve offset (near layers move more) and tinted from the palette so a
-## sunset keyframe recolours the whole skyline for free.
-func _draw_parallax_layer(layer: Dictionary, w: float, h: float,
-		th: Dictionary) -> void:
-	var def: Dictionary = BackgroundCatalog.get_layer_def(String(layer.sprite))
-	var tex: Texture2D = def.texture
-	var vscale := (h / 720.0) * float(layer.get("scale", 1.0))
-	var dw := float(tex.get_width()) * vscale
-	var dh := float(def.native_h) * vscale
-	if dw < 1.0:
-		return
-
-	# Baseline (texture bottom edge). Optional altitude parallax nudges it on
-	# crests — default 0 (needs per-track tuning to feel right).
-	var base_y := h * float(layer.get("y", 0.5))
-	base_y += last_cam_y * float(layer.get("alt_parallax", 0.0))
-	var dest_y := base_y - dh
-
-	# Colour: white standin tinted by a theme key, then fogged for depth.
-	var col := Color.WHITE
-	if layer.has("tint_key") and th.has(layer.tint_key):
-		col = th[layer.tint_key]
-	col = col.lerp(th.fog, float(layer.get("fog", 0.0)))
-
-	# Tile across the viewport, wrapped by the parallax scroll.
-	var scroll := hill_offset * float(layer.get("parallax", 0.2))
-	var x := -fposmod(scroll, dw)
-	while x < w:
-		draw_texture_rect(tex, Rect2(x, dest_y, dw, dh), false, col)
-		x += dw
-
-
-## Legacy procedural hills — the fallback when a level defines no layers.
-func _draw_procedural_hills(w: float, h: float, horizon: float,
-		th: Dictionary) -> void:
-	var hill_col: Color = th.hills.lerp(th.fog, 0.5)
-	var step := 16.0
-	var x := 0.0
-	while x < w:
-		var t := (x + hill_offset) * 0.004
-		var hh := (sin(t) * 0.5 + 0.5) * h * 0.10 + (sin(t * 2.7 + 1.3) * 0.5 + 0.5) * h * 0.035
-		draw_rect(Rect2(x, horizon - hh, step + 1.0, hh + 1.0), hill_col)
-		x += step
+	# Down a descent the road runs out well below the horizon, which would leave
+	# the skyline hanging over a blank slab of fog. Sink it most of the way.
+	var sink := _valley * 0.7
+	StageBackdrop.draw(self, w, h, minf(horizon + sink * h, h), _valley - sink,
+			_look, hill_offset, _step.from, _step.to, _step.t)
 
 
 # === ROAD + SPRITES ===
@@ -338,8 +270,8 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 	# grass that bleeds in near the exit (kills the flashing mouth) and nearer
 	# slices correctly overlap farther ones.
 	var tunnel_slices: Array = []
-	_grid_pts.clear()
-	_grid_cols.clear()
+	_ground_pts.clear()
+	_ground_cols.clear()
 
 	for n in range(draw_distance):
 		var seg: Dictionary = segments[(base.index + n) % seg_count]
@@ -365,8 +297,12 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 			tunnel_slices.append({"seg": seg, "fog": _fog_amount(n)})
 		maxy = seg.p2.screen.y
 
-	if not _grid_pts.is_empty():
-		_flush_grid()
+	if not _ground_pts.is_empty():
+		_flush_ground()
+
+	# Eased, because a crest coming into view can move the far edge in steps.
+	var gap := clampf(maxy / h - 0.5 + _pitch * 0.5, 0.0, 0.4)
+	_valley = lerpf(_valley, gap, 1.0 - exp(-get_process_delta_time() * 6.0))
 
 	# --- Pass 1b: tunnel enclosure (ceiling + walls), far->near, on top of
 	# the road pass so exterior grass can't overpaint the bore. ---
@@ -386,6 +322,7 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 			float(seg_count)))
 	var player_drawn := false
 	RenderingServer.canvas_item_clear(_canvas)
+	_last_pole = {}
 	for n in range(draw_distance - 1, 0, -1):
 		var seg: Dictionary = segments[(base.index + n) % seg_count]
 		var fog := _fog_amount(n)
@@ -444,6 +381,8 @@ func _draw_props(props: Array, seg: Dictionary, w: float, light: Color) -> void:
 		var t := fposmod(float(spr.z), TrackBuilder.SEGMENT_LENGTH) / TrackBuilder.SEGMENT_LENGTH
 		var sc: float = lerpf(near.scale, far.scale, t)
 		var x: float = lerpf(near.x, far.x, t) + sc * float(spr.offset) * lateral
+		if spr.has("wired"):
+			_draw_wires(spr, x, lerpf(near.y, far.y, t), sc * _ref_w * 0.5, seg.clip, light.a)
 		# Reject on x before anything else: with scenery this wide, most
 		# nearby props are off to the side of the frame.
 		var def: Dictionary = spr.def if spr.has("def") else SpriteCatalog.get_def(spr.name)
@@ -453,6 +392,39 @@ func _draw_props(props: Array, seg: Dictionary, w: float, light: Color) -> void:
 			continue
 		_draw_sprite(def, sc * size, x, lerpf(near.y, far.y, t), seg.clip, w, light,
 				-1.0, spr.get("flip", false))
+
+
+## Telegraph wires. Poles arrive far to near, so each one hangs a pair from
+## its own crossarm back to the pole before it. `k` is pixels per world unit.
+func _draw_wires(pole: Dictionary, x: float, y: float, k: float, clip_y: float, fog: float) -> void:
+	const HEAD := 1970.0         # crossarm height and half-span on the artwork
+	const ARM := 290.0
+	const SAG := 260.0
+	const STEPS := 8
+	var head := y - HEAD * k
+	if pole.wired and not _last_pole.is_empty() and (clip_y <= 0.0 or y < clip_y + 4.0):
+		var far := _last_pole
+		var pts := PackedVector2Array()
+		var uvs := PackedVector2Array()
+		var cols := PackedColorArray()
+		var idx := PackedInt32Array()
+		for arm: float in [-ARM, ARM]:
+			var first := pts.size()
+			for i in range(STEPS + 1):
+				# Squared: perspective bunches the wire up at the far end.
+				var u := pow(float(i) / STEPS, 2.0)
+				var p := Vector2(lerpf(far.x + arm * far.k, x + arm * k, u),
+						lerpf(far.y, head, u) + sin(u * PI) * SAG * k)
+				var half := Vector2(0.0, maxf(lerpf(far.k, k, u) * 7.0, 0.9))
+				pts.append_array([p - half, p + half])
+				uvs.append_array([Vector2(0.5, 0.5), Vector2(0.5, 0.5)])
+				cols.append_array([Color(0, 0, 0, fog), Color(0, 0, 0, fog)])
+				if i < STEPS:
+					var q := first + i * 2
+					idx.append_array([q, q + 1, q + 2, q + 1, q + 3, q + 2])
+		RenderingServer.canvas_item_add_triangle_array(_canvas, idx, pts, cols, uvs,
+				PackedInt32Array(), PackedFloat32Array(), SpriteCatalog.art("wire").get_rid())
+	_last_pole = {"x": x, "y": head, "k": k}
 
 
 ## One world car (traffic, rival, or another player's mirror).
@@ -532,11 +504,13 @@ func _draw_segment(seg: Dictionary, w: float, h: float, fog: float,
 	# so it never covers the bright exit further down the bore.) The ceiling
 	# and walls are drawn later in Pass 1b, on top of exterior geometry.
 	draw_rect(Rect2(0, y2, w, y1 - y2), grass)
-	if _look != null and not seg.get("tunnel", false):
+	if not seg.get("tunnel", false):
 		if _look.sea_from > 0.0:
 			_draw_sea(seg.index, w, fog, x1, y1, w1, x2, y2, w2)
 		if _look.grid:
 			_add_grid(seg.index, w, fog, x1, y1, w1, x2, y2, w2)
+		if _look.checker:
+			_add_checker(seg.index, fog, x1, y1, w1, x2, y2, w2)
 
 	var draw_lanes: bool = seg.color == 0 and seg.special == ""
 	var lane_col: Color = th.lane.lerp(th.fog, fog)
@@ -583,26 +557,44 @@ func _add_grid(index: int, w: float, fog: float, x1: float, y1: float, w1: float
 			var a := x1 + side * w1
 			var b := x2 + side * w2
 			if maxf(a, b) > -t1 and minf(a, b) < w + t1:
-				_grid_quad(a - t1, a + t1, y1, b + t2, b - t2, y2, col)
+				_ground_quad(a - t1, a + t1, y1, b + t2, b - t2, y2, col)
 	if index % _look.grid_every == 0:
 		var y := y1 - clampf((y1 - y2) * 0.22, 1.5, 9.0)
 		var kerb := w1 * 1.17
-		_grid_quad(0.0, maxf(x1 - kerb, 0.0), y1, maxf(x1 - kerb, 0.0), 0.0, y, col)
-		_grid_quad(minf(x1 + kerb, w), w, y1, w, minf(x1 + kerb, w), y, col)
+		_ground_quad(0.0, maxf(x1 - kerb, 0.0), y1, maxf(x1 - kerb, 0.0), 0.0, y, col)
+		_ground_quad(minf(x1 + kerb, w), w, y1, w, minf(x1 + kerb, w), y, col)
 
 
-func _grid_quad(ax: float, bx: float, y1: float, cx: float, dx: float, y2: float,
+## Two rows of tiles along each verge, batched like the grid.
+func _add_checker(index: int, fog: float, x1: float, y1: float, w1: float,
+		x2: float, y2: float, w2: float) -> void:
+	if fog > 0.9:
+		return
+	const FROM := 1.25
+	const TILE := 0.62
+	var a: Color = _look.checker_a.lerp(_look.fog, fog)
+	var b: Color = _look.checker_b.lerp(_look.fog, fog)
+	var row := index / TrackBuilder.RUMBLE_LENGTH
+	for side: float in [-1.0, 1.0]:
+		for k in range(2):
+			var o := side * (FROM + k * TILE)
+			var p := side * (FROM + (k + 1) * TILE)
+			_ground_quad(x1 + o * w1, x1 + p * w1, y1, x2 + p * w2, x2 + o * w2, y2,
+					a if (row + k) % 2 == 0 else b)
+
+
+func _ground_quad(ax: float, bx: float, y1: float, cx: float, dx: float, y2: float,
 		col: Color) -> void:
 	var a := Vector2(ax, y1)
 	var c := Vector2(cx, y2)
-	_grid_pts.append_array([a, Vector2(bx, y1), c, a, c, Vector2(dx, y2)])
+	_ground_pts.append_array([a, Vector2(bx, y1), c, a, c, Vector2(dx, y2)])
 	for i in range(6):
-		_grid_cols.append(col)
+		_ground_cols.append(col)
 
 
-func _flush_grid() -> void:
-	var idx := PackedInt32Array(range(_grid_pts.size()))
-	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _grid_pts, _grid_cols)
+func _flush_ground() -> void:
+	var idx := PackedInt32Array(range(_ground_pts.size()))
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _ground_pts, _ground_cols)
 
 
 ## Roof and walls for one tunnel slice. The ceiling is the road quad mirrored
@@ -639,8 +631,8 @@ func _draw_ribbon(x1: float, y1: float, w1: float, x2: float, y2: float,
 		w2: float, road: Color, rumble: Color, draw_lanes: bool,
 		lane_col: Color) -> void:
 	# Rumble strips.
-	var r1 := w1 / maxf(6.0, 2.0 * LANES)
-	var r2 := w2 / maxf(6.0, 2.0 * LANES)
+	var r1 := w1 / maxf(6.0, 2.0 * LANES) * _look.kerb_width
+	var r2 := w2 / maxf(6.0, 2.0 * LANES) * _look.kerb_width
 	_quad(x1 - w1 - r1, y1, x1 - w1, y1, x2 - w2, y2, x2 - w2 - r2, y2, rumble)
 	_quad(x1 + w1 + r1, y1, x1 + w1, y1, x2 + w2, y2, x2 + w2 + r2, y2, rumble)
 
@@ -748,4 +740,5 @@ func _draw_player(w: float, h: float) -> void:
 
 ## Snap the camera on the next frame (level loads, restarts).
 func reset_camera() -> void:
+	_valley = 0.0
 	_aim_offset = 0.0

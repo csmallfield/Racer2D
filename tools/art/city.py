@@ -189,3 +189,21 @@ W,H=420,200; b=['<g transform="translate(%d %d) scale(%s)">'%(x,y,s)+path('M0 0Q
 W,H=900,420; b=[path('M0 420Q180 250 320 236H580Q720 250 900 420Z','#3aa8a0'),path('M450 236H580Q720 250 900 420H520Z','#58c4b4')]+[rect(270,222,360,18,'#c8e8e0'),rect(290,206,320,18,'#e8fff4')]+[rect(306+i*42,96,24,112,'#e8fff4') for i in range(7)]+[rect(306+i*42,96,8,112,'#9ad0c8') for i in range(7)]+[rect(290,76,320,22,'#e8fff4'),poly([(282,78),(450,14),(618,78)],'#d0f4ea'),poly([(330,72),(450,28),(570,72)],'#8acac0')]; save('sky_temple',W,H,b)
 W,H=600,600; save('sky_halo',W,H,['<defs><radialGradient id="ha" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".45" stop-color="#fff" stop-opacity=".35"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>',circ(300,300,300,'url(#ha)')])
 sun('sun_plain','#fff4b0','#ffd070','#ff9a5a',0)
+
+# ================= Sunset Valley's day: the same shapes as its dusk strips, so looks can cross-fade =================
+cumulus('cloud_noon',9,('#cfe6f8','#eaf5fc','#ffffff'),6); sun('sun_noon','#fffef0','#fff6c0','#ffeb90',0)
+ridge('valley_dry',21,200,6,('#9aa694','#b4bca0'),.3); ridge('valley_near_dry',23,120,8,('#a08f54','#b8a566'),.3)
+ridge('valley_lush',21,200,6,('#5f9f8c','#7ab898'),.3); ridge('valley_near_lush',23,120,8,('#3f8040','#549a4c'),.3)
+
+# ================= soft ground cover for the snow stage (nothing solid belongs in a verge) =================
+def snow_props():
+    r=random.Random(41); W,H=300,120
+    b=[shadow(W/2,H-12,W*.42,9,.16)]
+    for cx,w,h,c in ((110,95,58,'#a8b4f0'),(195,88,46,'#a8b4f0'),(118,88,52,'#e4e6ff'),(200,80,40,'#e4e6ff'),(132,60,34,'#ffffff'),(212,54,24,'#ffffff')):
+        b.append(path('M%s %sQ%s %s %s %sQ%s %s %s %sZ'%tuple(f(v) for v in (cx-w,H-12,cx-w*.5,H-12-h*1.6,cx+w*.1,H-12-h,cx+w*.7,H-12-h*.9,cx+w,H-12)),c))
+    save('snow_drift',W,H,b)
+    r=random.Random(43); W,H=320,230
+    b=[shadow(W/2,H-12,W*.36,10,.18)]+crown(r,[(105,140,70,58),(215,145,72,56),(160,108,76,66)],['#1e3a6a','#33598c','#5a86b4','#8ab4d4'])
+    for cx,cy,rx,ry in ((96,100,48,22),(222,104,50,22),(164,60,54,26)): b+=[leafblob(r,cx,cy+5,rx,ry,'#b8c4f4'),leafblob(r,cx+6,cy,rx*.86,ry*.8,'#ffffff')]
+    save('snow_bush',W,H,b)
+snow_props()

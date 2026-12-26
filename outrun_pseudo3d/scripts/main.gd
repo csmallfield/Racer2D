@@ -50,7 +50,7 @@ var best_lap: Array[float] = []        # best lap this race, 0 = none yet
 var level_index := 0
 var level: TrackLevel
 var track: TrackBuilder
-var palette_timeline: PaletteTimeline   # resolved theme over track position
+var look_timeline: LookTimeline         # the stage look over track position
 var cars: Array = []
 var rivals: RivalManager
 
@@ -299,11 +299,7 @@ func _load_level(idx: int) -> void:
 	level_index = ((idx % level_paths.size()) + level_paths.size()) % level_paths.size()
 	var script: GDScript = load(level_paths[level_index])
 	level = script.new()
-	if level.look != null:
-		level.theme.merge(level.look.theme(), true)
-		SpriteCatalog.set_reflections(level.look.reflect_top, level.look.reflect_low)
-	else:
-		SpriteCatalog.set_reflections(level.theme.sky_bottom.lightened(0.2), level.theme.sun)
+	SpriteCatalog.set_reflections(level.look.reflect_top, level.look.reflect_low)
 	# A cup manifest is just a track list, so a round's type comes from its
 	# level rather than a cup-wide flag — mixed cups work for free.
 	if series != null:
@@ -312,8 +308,8 @@ func _load_level(idx: int) -> void:
 	track = TrackBuilder.new()
 	level.build(track)
 	track.finalize()
-	# Built after finalize() so build() can author keyframes by segment count.
-	palette_timeline = PaletteTimeline.build(level.theme, level.palette_keyframes)
+	# Built after build(), which can author keyframes by segment count.
+	look_timeline = LookTimeline.build(level.look, level.look_keyframes)
 
 	cp_zs = track.mark_checkpoints(level.checkpoint_count)
 	_init_pickups()

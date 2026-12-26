@@ -53,9 +53,18 @@ func _run(bio: Dictionary) -> void:
 	var verge: Array = bio.get("near_offset", [1.75, 2.7])
 	for row in bio.get("rows", []):
 		var i := FIRST_SEGMENT + _rng.randi_range(0, 4)
+		var last := {}
 		while i < n:
-			# Gaps now and then, so an avenue does not run the whole stage.
-			if _noise.get_noise_2d(i * 0.6, float(row.side) * 40.0) > -0.22:
+			# Gaps now and then, so an avenue does not run the whole stage. A
+			# wired row has none: a gap would leave cable ending in mid-air.
+			if row.has("wired"):
+				var pole := _put(row.sprite, i, float(row.side) * float(row.offset), 1.0)
+				if not pole.is_empty():
+					pole["wired"] = false        # true once there is a next pole to reach
+					if not last.is_empty():
+						last["wired"] = true
+				last = pole
+			elif _noise.get_noise_2d(i * 0.6, float(row.side) * 40.0) > -0.22:
 				_put(row.sprite, i, float(row.side) * float(row.offset), 1.0)
 			i += int(row.every)
 
@@ -112,13 +121,14 @@ func _community(c: Dictionary, seg: int, side: float, off: float, spread: float)
 					side * maxf(off + _rng.randfn(0.0, spread), 1.35))
 
 
-func _put(sprite: String, seg: int, offset: float, size := 0.0) -> void:
+## Returns the planted entry, or {} if nothing may stand there.
+func _put(sprite: String, seg: int, offset: float, size := 0.0) -> Dictionary:
 	if seg < 1 or seg >= _segments.size() or _segments[seg].tunnel:
-		return
+		return {}
 	if sprite.begins_with("@"):
 		sprite = _deal(sprite)
 	if _sea > 0.0 and offset > _sea - 0.35 and sprite != "sailboat":
-		return
+		return {}
 	var def := SpriteCatalog.get_def(sprite)
 	if size <= 0.0:
 		size = _rng.randf_range(0.82, 1.2)
@@ -126,7 +136,7 @@ func _put(sprite: String, seg: int, offset: float, size := 0.0) -> void:
 	if absf(offset) - half < KERB:
 		offset = signf(offset) * (KERB + half)
 	if def.world_h * size > TALL and absf(offset) > 1.8 and _hides_road(seg, offset, half):
-		return
+		return {}
 	var facing: String = def.get("flip", "")
 	var entry := {
 		"name": sprite, "def": def, "offset": offset, "size": size,
@@ -138,6 +148,7 @@ func _put(sprite: String, seg: int, offset: float, size := 0.0) -> void:
 		_segments[seg].sprites.append(entry)
 	else:
 		_segments[seg].decor.append(entry)
+	return entry
 
 
 # === SIGHTLINES ===

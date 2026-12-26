@@ -2,10 +2,8 @@ class_name SpriteCatalog
 extends RefCounted
 ## Central registry of every sprite the renderer can draw.
 ##
-## Real art is SVG in assets/sprites/, listed in ART below and loaded the first
-## time something asks for it. Regenerate it with tools/art/build.py. Stages
-## that have not moved to a StageLook yet still use the flat placeholders
-## painted at runtime by the _make_* helpers.
+## Art is SVG in assets/sprites/, listed in ART below and loaded the first time
+## something asks for it. Regenerate it with tools/art/build.py.
 ##
 ## A "def" dictionary contains:
 ##   texture    : Texture2D  - what to draw
@@ -36,7 +34,8 @@ static func get_def(sprite_name: String) -> Dictionary:
 	if ART.has(sprite_name):
 		_load_art(sprite_name)
 		return _cache[sprite_name]
-	return _cache["sign"]
+	push_warning("No sprite called '%s'" % sprite_name)
+	return get_def("sign_chevron")
 
 
 ## Sprite name -> [world width, solid?, hit width (0 = full), flip]. Height
@@ -58,6 +57,30 @@ const ART := {
 	"grove_coast": [5600.0, false, 0.0, "any"], "palm_row": [6000.0, false, 0.0, "any"],
 	"grove_desert": [4200.0, false, 0.0, "any"],
 	"lamp_violet": [1500.0, false, 0.0, "road"], "lamp_cyan": [1500.0, false, 0.0, "road"],
+	"tree_a": [1900.0, true, 950.0, ""],
+	"pole": [900.0, false, 0.0, ""], "marker": [150.0, false, 0.0, ""],
+	"column_a": [640.0, false, 0.0, "any"], "column_b": [700.0, true, 0.0, "any"],
+	"arch_ruin": [3000.0, true, 0.0, ""], "ruin_grove": [6200.0, false, 0.0, "any"],
+	"monstera_teal": [820.0, false, 0.0, "any"], "monstera_pink": [820.0, false, 0.0, "any"],
+	"pine_a": [1250.0, true, 650.0, ""], "pine_snow": [1250.0, true, 650.0, ""],
+	"crystal_ice": [900.0, true, 700.0, "any"], "crystal_pink": [900.0, true, 700.0, "any"],
+	"snow_drift": [900.0, false, 0.0, "any"], "snow_bush": [720.0, false, 0.0, "any"],
+	"grove_pine": [4600.0, false, 0.0, "any"],
+	"dead_a": [1700.0, true, 650.0, "any"], "dead_b": [1700.0, true, 650.0, "any"],
+	"pumpkin_neon": [520.0, false, 0.0, ""], "grave": [480.0, true, 0.0, ""],
+	"dead_grove": [4600.0, false, 0.0, "any"],
+	"lolly_pink": [900.0, true, 500.0, ""], "lolly_mint": [900.0, true, 500.0, ""],
+	"lolly_lemon": [900.0, true, 500.0, ""], "cane": [620.0, false, 0.0, "any"],
+	"gum_mint": [620.0, false, 0.0, "any"], "gum_grape": [620.0, false, 0.0, "any"],
+	"gum_peach": [620.0, false, 0.0, "any"], "donut_arch": [3000.0, true, 0.0, ""],
+	"candy_grove": [4800.0, false, 0.0, "any"],
+	"deco_pink": [3600.0, true, 0.0, ""], "deco_mint": [3600.0, true, 0.0, ""],
+	"deco_lemon": [3600.0, true, 0.0, ""],
+	"wire_palm": [1700.0, false, 0.0, "any"], "wire_pyramid": [4200.0, true, 0.0, ""],
+	"wire_tower": [1500.0, true, 0.0, ""],
+	"cypress": [560.0, false, 0.0, ""], "sunflowers": [760.0, false, 0.0, "any"],
+	"hay": [700.0, true, 0.0, ""], "villa": [3200.0, true, 0.0, ""],
+	"cypress_row": [5200.0, false, 0.0, "any"],
 	# City. Anything with lettering must not be mirrored.
 	"b_drum_0": [2400.0, true, 0.0, "any"], "b_drum_1": [2400.0, true, 0.0, "any"],
 	"b_twist_0": [2600.0, true, 0.0, "any"], "b_twist_1": [2600.0, true, 0.0, "any"],
@@ -172,7 +195,7 @@ static func _register_traffic() -> void:
 		}
 
 
-# === PLACEHOLDERS ===
+# === FIXED ENTRIES ===
 
 static func _build_all() -> void:
 	_cache["player"] = {
@@ -184,81 +207,9 @@ static func _build_all() -> void:
 		"texture": art("boost"),
 		"world_w": 280.0, "world_h": 350.0, "collidable": false,
 	}
-	_cache["building"] = {
-		"texture": _make_building(Color(0.16, 0.17, 0.24), Color(0.95, 0.85, 0.4)),
-		"world_w": 2200.0, "world_h": 5200.0, "collidable": true,
-	}
-	_cache["building_2"] = {
-		"texture": _make_building(Color(0.2, 0.14, 0.22), Color(0.4, 0.85, 0.95)),
-		"world_w": 1800.0, "world_h": 3800.0, "collidable": true,
-	}
-	_cache["streetlight"] = {
-		"texture": _make_streetlight(),
-		"world_w": 260.0, "world_h": 1500.0, "collidable": false,
-	}
-	_cache["dead_tree"] = {
-		"texture": _make_dead_tree(),
-		"world_w": 1100.0, "world_h": 1900.0, "collidable": true,
-	}
-	_cache["pumpkin"] = {
-		"texture": _make_pumpkin(),
-		"world_w": 420.0, "world_h": 340.0, "collidable": true,
-	}
-	_cache["lollipop"] = {
-		"texture": _make_lollipop(),
-		"world_w": 700.0, "world_h": 1600.0, "collidable": true,
-	}
-	_cache["tree"] = {
-		"texture": _make_tree(Color(0.09, 0.42, 0.16), Color(0.35, 0.22, 0.1)),
-		"world_w": 1300.0, "world_h": 2300.0, "collidable": true,
-	}
-	_cache["palm"] = {
-		"texture": _make_palm(Color(0.12, 0.55, 0.2), Color(0.45, 0.32, 0.15)),
-		"world_w": 1100.0, "world_h": 2900.0, "collidable": true,
-	}
-	_cache["rock"] = {
-		"texture": _make_rock(Color(0.45, 0.42, 0.4)),
-		"world_w": 1000.0, "world_h": 750.0, "collidable": true,
-	}
-	_cache["sign"] = {
-		"texture": _make_sign(Color(0.9, 0.9, 0.9), Color(0.8, 0.15, 0.15)),
-		"world_w": 1100.0, "world_h": 1300.0, "collidable": true,
-	}
 
 
-# === IMAGE HELPERS ===
-
-static func _new_image(w: int, h: int) -> Image:
-	var img := Image.create_empty(w, h, false, Image.FORMAT_RGBA8)
-	img.fill(Color(0, 0, 0, 0))
-	return img
-
-
-static func _to_texture(img: Image) -> ImageTexture:
-	return ImageTexture.create_from_image(img)
-
-
-## Fill a downward-pointing row range as a triangle (apex at top).
-static func _fill_triangle(img: Image, cx: int, top: int, bottom: int, half_w: int, color: Color) -> void:
-	var height := bottom - top
-	if height <= 0:
-		return
-	for row in range(height):
-		var t := float(row) / float(height)
-		var hw := int(round(half_w * t))
-		if hw > 0:
-			img.fill_rect(Rect2i(cx - hw, top + row, hw * 2, 1), color)
-
-
-static func _fill_ellipse(img: Image, cx: int, cy: int, rx: int, ry: int, color: Color) -> void:
-	for row in range(-ry, ry + 1):
-		var t := float(row) / float(ry)
-		var hw := int(round(rx * sqrt(max(0.0, 1.0 - t * t))))
-		if hw > 0:
-			img.fill_rect(Rect2i(cx - hw, cy + row, hw * 2, 1), color)
-
-
-# === SPRITE BUILDERS ===
+# === RIVALS ===
 
 ## Register (or re-register) a rival's sprite from its profile: car_texture if
 ## the profile assigns one, otherwise its body painted in the livery color.
@@ -310,109 +261,3 @@ static func register_player_from_profile(index: int, profile: RivalProfile) -> v
 
 
 ## Tower block with a lit-window grid — city skyline placeholder.
-static func _make_building(body: Color, window: Color) -> ImageTexture:
-	var img := _new_image(64, 128)
-	img.fill_rect(Rect2i(2, 2, 60, 124), body)
-	for row in range(6, 120, 10):
-		for col in range(8, 54, 12):
-			if randf() < 0.72:
-				img.fill_rect(Rect2i(col, row, 7, 6), window)
-			else:
-				img.fill_rect(Rect2i(col, row, 7, 6), body.darkened(0.35))
-	return _to_texture(img)
-
-
-## Roadside street light: pole with an arm and a warm lamp head.
-static func _make_streetlight() -> ImageTexture:
-	var img := _new_image(48, 96)
-	var pole := Color(0.4, 0.42, 0.48)
-	img.fill_rect(Rect2i(6, 8, 5, 88), pole)
-	img.fill_rect(Rect2i(6, 8, 34, 4), pole)
-	img.fill_rect(Rect2i(34, 12, 10, 6), Color(1.0, 0.92, 0.6))
-	return _to_texture(img)
-
-
-## Bare, twisted silhouette for the Halloween stage.
-static func _make_dead_tree() -> ImageTexture:
-	var img := _new_image(64, 96)
-	var bark := Color(0.12, 0.09, 0.11)
-	img.fill_rect(Rect2i(28, 40, 8, 56), bark)
-	img.fill_rect(Rect2i(20, 26, 6, 26), bark)
-	img.fill_rect(Rect2i(12, 14, 5, 18), bark)
-	img.fill_rect(Rect2i(38, 20, 6, 30), bark)
-	img.fill_rect(Rect2i(44, 8, 5, 18), bark)
-	img.fill_rect(Rect2i(30, 6, 5, 38), bark)
-	return _to_texture(img)
-
-
-## Squat jack-o'-lantern.
-static func _make_pumpkin() -> ImageTexture:
-	var img := _new_image(48, 40)
-	var body := Color(0.95, 0.45, 0.05)
-	img.fill_rect(Rect2i(4, 10, 40, 28), body)
-	img.fill_rect(Rect2i(2, 16, 44, 16), body)
-	img.fill_rect(Rect2i(21, 2, 6, 10), Color(0.25, 0.4, 0.1))
-	var glow := Color(1.0, 0.9, 0.3)
-	img.fill_rect(Rect2i(12, 18, 6, 6), glow)
-	img.fill_rect(Rect2i(30, 18, 6, 6), glow)
-	img.fill_rect(Rect2i(14, 28, 20, 5), glow)
-	return _to_texture(img)
-
-
-## Giant swirl lollipop on a white stick.
-static func _make_lollipop() -> ImageTexture:
-	var img := _new_image(56, 128)
-	img.fill_rect(Rect2i(25, 52, 6, 76), Color(0.98, 0.98, 0.98))
-	var c := Vector2(28, 28)
-	for y in range(0, 56):
-		for x in range(0, 56):
-			var d := Vector2(x, y).distance_to(c)
-			if d <= 26.0:
-				var swirl := fposmod(atan2(float(y) - c.y, float(x) - c.x) * 2.0 + d * 0.45, TAU)
-				img.set_pixel(x, y, Color(0.95, 0.2, 0.45) if swirl < PI
-						else Color(0.99, 0.95, 0.97))
-	return _to_texture(img)
-
-
-static func _make_tree(leaf: Color, trunk: Color) -> ImageTexture:
-	var img := _new_image(80, 128)
-	img.fill_rect(Rect2i(34, 96, 12, 32), trunk)
-	_fill_triangle(img, 40, 0, 52, 24, leaf)
-	_fill_triangle(img, 40, 30, 78, 32, leaf.darkened(0.1))
-	_fill_triangle(img, 40, 58, 104, 38, leaf.darkened(0.2))
-	return _to_texture(img)
-
-
-static func _make_palm(leaf: Color, trunk: Color) -> ImageTexture:
-	var img := _new_image(80, 160)
-	# leaning trunk
-	for row in range(56, 160):
-		var lean := int((row - 56) * 0.12)
-		img.fill_rect(Rect2i(36 - lean, row, 10, 1), trunk)
-	# fronds: fan of ellipses
-	_fill_ellipse(img, 40, 44, 36, 10, leaf)
-	_fill_ellipse(img, 22, 34, 22, 8, leaf.darkened(0.15))
-	_fill_ellipse(img, 58, 34, 22, 8, leaf.darkened(0.15))
-	_fill_ellipse(img, 40, 24, 14, 10, leaf.lightened(0.1))
-	return _to_texture(img)
-
-
-static func _make_rock(base: Color) -> ImageTexture:
-	var img := _new_image(96, 72)
-	_fill_ellipse(img, 48, 60, 46, 30, base)
-	_fill_ellipse(img, 32, 44, 24, 20, base.lightened(0.12))
-	_fill_ellipse(img, 66, 50, 20, 16, base.darkened(0.12))
-	return _to_texture(img)
-
-
-static func _make_sign(panel: Color, accent: Color) -> ImageTexture:
-	var img := _new_image(96, 112)
-	# posts
-	img.fill_rect(Rect2i(14, 56, 8, 56), Color(0.3, 0.3, 0.3))
-	img.fill_rect(Rect2i(74, 56, 8, 56), Color(0.3, 0.3, 0.3))
-	# billboard panel with border
-	img.fill_rect(Rect2i(2, 2, 92, 58), accent)
-	img.fill_rect(Rect2i(8, 8, 80, 46), panel)
-	# stripe to suggest an arrow/ad
-	img.fill_rect(Rect2i(14, 24, 68, 14), accent)
-	return _to_texture(img)

@@ -1,0 +1,67 @@
+[gd_resource type="Resource" script_class="StageLook" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/stage_look.gd" id="1"]
+
+[sub_resource type="Gradient" id="sky"]
+offsets = PackedFloat32Array(0, 0.4, 0.72, 1)
+colors = PackedColorArray(0.1843, 0.498, 0.8784, 1, 0.4353, 0.7059, 0.9333, 1, 0.7216, 0.8627, 0.9569, 1, 0.9333, 0.9569, 0.8784, 1)
+
+[resource]
+script = ExtResource("1")
+sky = SubResource("sky")
+sun = "sun_noon"
+sun_x = 0.4
+sun_radius = 0.065
+sun_rise = 0.3282
+layers = Array[Dictionary]([{
+"art": "bg_cloud_noon",
+"drop": 86.0,
+"parallax": 0.05,
+"scale": 0.75
+}, {
+"art": "bg_valley_lush",
+"drop": 10.0,
+"parallax": 0.1,
+"scale": 1.0
+}, {
+"art": "bg_valley_near_lush",
+"drop": 12.0,
+"parallax": 0.18,
+"scale": 0.9
+}])
+features = Array[Dictionary]([{
+"art": "sky_balloon_a",
+"parallax": 0.06,
+"rise": 0.23,
+"size": 0.13,
+"x": 0.63
+}, {
+"art": "sky_balloon_b",
+"parallax": 0.045,
+"rise": 0.17,
+"size": 0.085,
+"x": 0.76
+}, {
+"art": "sky_balloon_a",
+"parallax": 0.035,
+"rise": 0.2,
+"size": 0.06,
+"x": 0.2
+}])
+ground_light = Color(0.4235, 0.7608, 0.3294, 1)
+ground_dark = Color(0.3686, 0.698, 0.2902, 1)
+road_light = Color(0.4784, 0.4627, 0.5176, 1)
+road_dark = Color(0.4471, 0.4314, 0.4863, 1)
+rumble_light = Color(1, 0.9725, 0.9255, 1)
+rumble_dark = Color(0.8784, 0.2824, 0.2275, 1)
+lane = Color(1, 0.9725, 0.9098, 1)
+fog = Color(0.8118, 0.9098, 0.8627, 1)
+grade_shadow = Color(0.1098, 0.2902, 0.3529, 1)
+grade_light = Color(0.9098, 1, 0.7216, 1)
+grade_amount = 0.16
+rim_color = Color(1, 0.9569, 0.7843, 1)
+rim_amount = 0.4
+reflect_top = Color(0.6588, 0.8471, 1, 1)
+reflect_low = Color(0.9255, 0.8471, 0.5647, 1)
+glow = 0.2
+biome = "valley"

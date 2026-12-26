@@ -12,7 +12,8 @@ const DT := 1.0 / 60.0
 ## Solid props per 100 segments a car could reach before the upgrade, averaged
 ## over four seeds. The new scatter aims for roughly 60% of this, since it no
 ## longer needs obstacles to fill the view.
-const OLD_DENSITY := {0: 37.2, 1: 45.6, 3: 11.2}
+const OLD_DENSITY := {0: 37.2, 1: 45.6, 2: 20.6, 3: 11.2, 4: 64.9, 5: 29.3, 6: 34.5, 7: 17.4,
+		8: 20.3, 9: 10.7, 10: 20.2, 11: 18.0}
 
 var fails := 0
 var main: Node2D
@@ -48,6 +49,8 @@ func _initialize() -> void:
 	for li: int in OLD_DENSITY:
 		_scenery(li)
 	_contact()
+	_wires()
+	_looks()
 	_liveries()
 	_every_stage_runs()
 	print("ALL CHECKS PASSED" if fails == 0 else "%d CHECK(S) FAILED" % fails)
@@ -72,6 +75,8 @@ func _art() -> void:
 				names[c.anchor] = true
 				for f in c.get("with", {}):
 					names[f] = true
+		for n in bio.verge:
+			_ok(not cat.get_def(n).collidable, "%s: ground cover %s is not solid" % [key, n])
 		for list in ["verge", "seaside", "landmarks"]:
 			for n in bio.get(list, []):
 				names[n] = true
@@ -155,6 +160,69 @@ func _contact() -> void:
 	main.state = RUNNING
 	_ok(_hit("rock_a_grey"), "a boulder stops the car")
 	_ok(not _hit("palm_a"), "a kerbside palm does not")
+
+
+func _wires() -> void:
+	print("=== wires ===")
+	main._start_race(2)
+	var poles := []
+	for seg in main.track.segments:
+		for s in seg.decor:
+			if s.name == "pole":
+				poles.append(s)
+	var loose := 0
+	for i in range(poles.size() - 1):
+		if poles[i].wired and poles[i + 1].z - poles[i].z > 18.0 * 200.0:
+			loose += 1
+	_ok(poles.size() > 100 and loose == 0, "%d telegraph poles, wired only to the next one along" % poles.size())
+	_ok(not poles[-1].wired, "the last pole holds no cable")
+
+
+func _looks() -> void:
+	print("=== looks ===")
+	var backdrop: Array = []
+	for li in range(main.level_paths.size()):
+		main._start_race(li)
+		var looks: Array = [main.level.look]
+		for k in main.level.look_keyframes:
+			looks.append(k.to)
+			# mix() pairs these up by index.
+			_ok(k.to.layers.size() == looks[0].layers.size()
+					and k.to.sky.get_point_count() == looks[0].sky.get_point_count(),
+					"%s: the looks it blends line up" % main.level.level_name)
+		for look in looks:
+			for l in look.layers + look.features:
+				backdrop.append(l.art)
+			if look.sun != "":
+				backdrop.append(look.sun)
+	var lost := backdrop.filter(func(n): return not ResourceLoader.exists(cat.ART_DIR % n))
+	_ok(lost.is_empty(), "every sky and skyline has its artwork %s" % [lost])
+
+	# Sunset Valley: noon at the start, dusk at the end, and per driver.
+	main._start_race(11)
+	var n: int = main.track.segments.size()
+	var tl = main.look_timeline
+	_ok(tl.at(0).from == main.level.look and tl.at(0).to == null, "Sunset Valley starts at noon")
+	_ok(tl.at(n - 1).from == main.level.look_keyframes[-1].to, "and ends at dusk")
+	var last := 0.0
+	var smooth := true
+	var dusk: Dictionary = main.level.look_keyframes[-1]
+	for i in range(dusk.start + 1, dusk.start + dusk.over):
+		var t: float = tl.at(i).t
+		smooth = smooth and t >= last and t - last < 0.01
+		last = t
+	_ok(smooth and last > 0.99, "with no jump in between")
+	var view: Node2D = main.views[0].renderer
+	main.players[0].position_z = 0.0
+	view._sync_look()
+	var noon: Color = view._theme.fog
+	main.players[0].position_z = n * 200.0 * 0.67
+	view._sync_look()
+	var mid: Color = view._theme.fog
+	main.players[0].position_z = n * 200.0 * 0.95
+	view._sync_look()
+	_ok(noon != mid and mid != view._theme.fog and noon == main.level.look.fog,
+			"the view follows its own driver and leaves the look files alone")
 
 
 func _liveries() -> void:

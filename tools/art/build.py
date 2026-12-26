@@ -14,11 +14,18 @@ CARS = "car_arrow car_spyder car_gt car_van car_sedan".split()
 # name -> raster scale. Near props need more source pixels than far ones.
 NEAR = """palm_a palm_b tree_b bush_a bush_flower grass_tuft grass_dry rock_a_grey rock_b_grey rock_a_red
 rock_b_red beach_bar parasol_pink parasol_teal sailboat sign_palm sign_chevron saguaro_a saguaro_b
-saguaro_c scrub prickly_pear agave lamp_violet lamp_cyan boost""".split()
+saguaro_c scrub prickly_pear agave lamp_violet lamp_cyan boost tree_a pine_a pine_snow crystal_ice crystal_pink
+column_a column_b arch_ruin monstera_teal monstera_pink dead_a dead_b pumpkin_neon grave lolly_pink lolly_mint
+lolly_lemon cane gum_mint gum_grape gum_peach donut_arch wire_palm wire_pyramid wire_tower cypress sunflowers
+hay villa snow_drift snow_bush pole marker deco_pink deco_mint deco_lemon""".split()
 STREET = ["b_%s_%d" % (n, i) for n in "shop hotel arcade flats garage dome".split() for i in (0, 1)]
 TOWERS = ["b_%s_%d" % (n, i) for n in "drum twist spire twin saucer diagrid gate clock stack screen".split() for i in (0, 1)]
 FAR = """shadow mesa_a mesa_b grove_coast palm_row grove_desert city_a city_b city_c city_d bg_cloud_day
-bg_mesas bg_mesas_far bg_skyline_near bg_skyline_far sun_synth sky_halo""".split()
+bg_mesas bg_mesas_far bg_skyline_near bg_skyline_far sun_synth sky_halo wire grove_pine ruin_grove dead_grove
+candy_grove cypress_row bg_city_far bg_night bg_trees_night bg_jungle_far bg_jungle bg_alps_far bg_alps bg_hallow
+bg_cloud_candy bg_candy bg_candy_dark bg_cloud_pink bg_wire bg_cloud_noon bg_cloud_gold bg_valley_dry
+bg_valley_near_dry bg_valley_lush bg_valley_near_lush bg_valley bg_valley_near sun_pink sun_noon sun_plain
+sky_temple sky_crescent sky_bats sky_rainbow sky_planet sky_balloon_a sky_balloon_b haunted""".split()
 USED = {**{n: 1.8 for n in NEAR}, **{n: 1.75 for n in STREET}, **{n: 1.25 for n in TOWERS}, **{n: 1.0 for n in FAR}}
 
 TEX = """[remap]

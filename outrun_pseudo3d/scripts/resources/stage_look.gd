@@ -2,10 +2,9 @@ class_name StageLook
 extends Resource
 ## Everything visual about one stage. Edit resources/looks/*.tres.
 ##
-## A level opts in with `look = load("res://resources/looks/...")` in _init().
-## Levels without one keep the original theme-dictionary background, so
-## stages can move over one at a time. Track shape, timing and traffic never
-## live here.
+## A level picks one with `look = load("res://resources/looks/...")` in _init(),
+## and can blend to others along the track (see LookTimeline). Track shape,
+## timing and traffic never live here.
 
 @export_group("Sky")
 ## Top of frame (0) to horizon (1).
@@ -21,6 +20,12 @@ extends Resource
 ## "drop": how far the base sits below the horizon in 1080p px, "scale"}.
 @export var layers: Array[Dictionary] = []
 
+## One-off things in the sky or on the horizon: {"art", "x": across the frame,
+## "rise": base above the horizon, "size": height (both fractions of frame
+## height), "parallax"}.
+@export var features: Array[Dictionary] = []
+@export var aurora := false
+
 @export_group("Road and Ground")
 @export var ground_light := Color.WHITE
 @export var ground_dark := Color.WHITE
@@ -31,6 +36,14 @@ extends Resource
 @export var lane := Color.WHITE
 ## Distance haze. Match it to the horizon colour or the skyline will not sit.
 @export var fog := Color.WHITE
+
+## Rumble strip width. Below 1 gives a thin neon edge line.
+@export_range(0.1, 1.0) var kerb_width := 1.0
+
+@export_group("Checker Verge")
+@export var checker := false
+@export var checker_a := Color.WHITE
+@export var checker_b := Color.PINK
 
 @export_group("Sea")
 ## Shoreline on the right of the road, in half-road-widths from its centre.
@@ -64,8 +77,8 @@ extends Resource
 @export var biome := ""              # key into SceneryBiomes.ALL
 
 
-## Overlay for TrackLevel.theme, so the road pass and palette keyframes keep
-## reading one dictionary whichever way a stage is authored.
+## The road pass reads colours from one flat dictionary: this, over
+## TrackLevel.theme.
 func theme() -> Dictionary:
 	return {
 		"grass_light": ground_light, "grass_dark": ground_dark,
@@ -73,3 +86,28 @@ func theme() -> Dictionary:
 		"rumble_light": rumble_light, "rumble_dark": rumble_dark,
 		"lane": lane, "fog": fog,
 	}
+
+
+const _BLEND: Array[StringName] = [
+	&"sun_x", &"sun_radius", &"sun_rise", &"ground_light", &"ground_dark", &"road_light",
+	&"road_dark", &"rumble_light", &"rumble_dark", &"lane", &"fog", &"checker_a", &"checker_b",
+	&"sea_light", &"sea_dark", &"foam", &"grid_color", &"grade_shadow", &"grade_light",
+	&"grade_amount", &"rim_color", &"rim_amount", &"glow"]
+
+
+## Write the mix of two looks into `out`. Colours and amounts blend; things
+## that are either there or not (sea, grid, biome, artwork) come from `a`, and
+## StageBackdrop cross-fades the artwork. The two skies need the same number
+## of gradient points.
+static func mix(a: StageLook, b: StageLook, t: float, out: StageLook) -> void:
+	for p in _BLEND:
+		out.set(p, lerp(a.get(p), b.get(p), t))
+	for p: StringName in [&"stars", &"sun", &"aurora", &"kerb_width", &"checker", &"sea_from",
+			&"grid", &"grid_spacing", &"grid_lines", &"grid_every", &"biome"]:
+		out.set(p, a.get(p))
+	var sky := Gradient.new()
+	sky.offsets = a.sky.offsets
+	sky.colors = a.sky.colors
+	for i in range(mini(a.sky.get_point_count(), b.sky.get_point_count())):
+		sky.set_color(i, a.sky.get_color(i).lerp(b.sky.get_color(i), t))
+	out.sky = sky

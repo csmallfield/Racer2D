@@ -1,0 +1,54 @@
+[gd_resource type="Resource" script_class="StageLook" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/stage_look.gd" id="1"]
+
+[sub_resource type="Gradient" id="sky"]
+offsets = PackedFloat32Array(0, 0.45, 0.8, 1)
+colors = PackedColorArray(0.02745, 0.01569, 0.05882, 1, 0.1412, 0.03922, 0.251, 1, 0.3529, 0.07843, 0.4392, 1, 0.2471, 0.8157, 0.4157, 1)
+
+[resource]
+script = ExtResource("1")
+sky = SubResource("sky")
+stars = 40
+layers = Array[Dictionary]([{
+"art": "bg_hallow",
+"drop": 10.0,
+"parallax": 0.08,
+"scale": 1.0
+}])
+features = Array[Dictionary]([{
+"art": "sky_crescent",
+"parallax": 0.02,
+"rise": 0.3,
+"size": 0.17,
+"x": 0.7
+}, {
+"art": "haunted",
+"parallax": 0.07,
+"rise": -0.012,
+"size": 0.3,
+"x": 0.3
+}, {
+"art": "sky_bats",
+"parallax": 0.05,
+"rise": 0.13,
+"size": 0.12,
+"x": 0.5
+}])
+ground_light = Color(0.1098, 0.07059, 0.2118, 1)
+ground_dark = Color(0.0902, 0.0549, 0.1804, 1)
+road_light = Color(0.149, 0.102, 0.2431, 1)
+road_dark = Color(0.1294, 0.08627, 0.2196, 1)
+rumble_light = Color(1, 0.4784, 0.102, 1)
+rumble_dark = Color(0.2275, 0.07843, 0.3765, 1)
+lane = Color(0.5412, 1, 0.4157, 1)
+fog = Color(0.1373, 0.4157, 0.3098, 1)
+grade_shadow = Color(0.03922, 0.01569, 0.09412, 1)
+grade_light = Color(0.3529, 0.2275, 0.6039, 1)
+grade_amount = 0.45
+rim_color = Color(0.4784, 1, 0.4157, 1)
+rim_amount = 0.8
+reflect_top = Color(0.4784, 1, 0.5412, 1)
+reflect_low = Color(1, 0.4157, 0.1647, 1)
+glow = 0.95
+biome = "hollow"

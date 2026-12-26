@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 560" width="620" height="560">
+<ellipse cx="310" cy="548" rx="290" ry="11" fill="#0a1420" fill-opacity=".25"/>
+<path d="M20 546V60H600V546H450V290A140 140 0 0 0 170 290V546Z" fill="#a89ac8" />
+<path d="M450 546V290A140 140 0 0 0 310 150V60H600V546Z" fill="#e0d4f0" />
+<path d="M170 546V290A140 140 0 0 1 310 150V170A120 120 0 0 0 190 290V546Z" fill="#6a5a9a" />
+<rect x="4" y="28" width="612" height="36" rx="0" fill="#e0d4f0" />
+<rect x="330" y="28" width="286" height="36" rx="0" fill="#fff8ff" />
+<rect x="4" y="64" width="612" height="8" rx="0" fill="#6a5a9a" />
+<path d="M60 110V270M60 330V540" fill="none" stroke="#6a5a9a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".6"/>
+<path d="M120 110V270M120 330V540" fill="none" stroke="#6a5a9a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".6"/>
+<path d="M500 110V270M500 330V540" fill="none" stroke="#6a5a9a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".6"/>
+<path d="M560 110V270M560 330V540" fill="none" stroke="#6a5a9a" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".6"/>
+</svg>

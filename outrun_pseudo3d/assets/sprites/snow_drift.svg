@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 120" width="300" height="120">
+<ellipse cx="150" cy="108" rx="126" ry="9" fill="#0a1420" fill-opacity="0.16"/>
+<path d="M15 108Q62.5 15.2 119.5 50Q176.5 55.8 205 108Z" fill="#a8b4f0" />
+<path d="M107 108Q151 34.4 203.8 62Q256.6 66.6 283 108Z" fill="#a8b4f0" />
+<path d="M30 108Q74 24.8 126.8 56Q179.6 61.2 206 108Z" fill="#e4e6ff" />
+<path d="M120 108Q160 44 208 68Q256 72 280 108Z" fill="#e4e6ff" />
+<path d="M72 108Q102 53.6 138 74Q174 77.4 192 108Z" fill="#ffffff" />
+<path d="M158 108Q185 69.6 217.4 84Q249.8 86.4 266 108Z" fill="#ffffff" />
+</svg>

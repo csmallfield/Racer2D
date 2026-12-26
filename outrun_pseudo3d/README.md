@@ -1,7 +1,7 @@
 # OutRun Pseudo-3D — First Pass
 
 An OutRun-style pseudo-3D arcade racer prototype for **Godot 4.7**. Art is
-SVG, with runtime-generated placeholders on stages not yet converted.
+SVG, and every stage has its own look.
 Levels are authored entirely in standalone scripts — no track data is
 hard-coded into the engine.
 
@@ -59,14 +59,15 @@ scripts/
   player_car.gd                   # arcade physics + input
   track_builder.gd                # level authoring API (segments, curves, hills, scenery)
   track_level.gd                  # base class every level extends
-  sprite_catalog.gd               # sprite registry, car liveries, placeholders
+  sprite_catalog.gd               # sprite registry and car liveries
   scenery_scatter.gd              # seeded roadside planting
   scenery_biomes.gd               # what grows beside what, per biome
-  stage_backdrop.gd               # sky, sun and skyline for stages with a look
+  stage_backdrop.gd               # sky, sun and skyline
+  look_timeline.gd                # blends a stage from one look to another
   hud.gd                          # speed, timer, stage, messages
   levels/
     level_01_coastal.gd           # example stage (reference for the API)
-    level_02_desert.gd            # second stage, different theme + layout
+    level_02_desert.gd            # second stage, different look + layout
 ```
 
 ## Authoring a new level
@@ -83,7 +84,7 @@ func _init() -> void:
     level_name = "STAGE 3 — ALPINE"
     time_limit = 90.0
     traffic_count = 14
-    theme.sky_top = Color(0.6, 0.7, 0.9)   # override any theme colors
+    look = load("res://resources/looks/mountains.tres")
 
 func build(b: TrackBuilder) -> void:
     var R := TrackBuilder.ROAD
@@ -92,8 +93,8 @@ func build(b: TrackBuilder) -> void:
     b.add_s_curves()
     b.add_hill(R.LENGTH.LONG, R.HILL.HIGH)
     b.add_downhill_to_end()      # always finish with this: returns altitude to 0
-    b.add_scenery("tree", 20, b.segments.size(), 8, -1.0)   # left side, every 8 segs
-    b.add_sprite(50, "sign", 1.3)                           # single placed sprite
+    b.add_sprite(50, "sign_palm", 1.6)                      # single placed sprite
+    SceneryScatter.plant(b, look, "stage_13")               # everything else
 ```
 
 Notes:
@@ -107,17 +108,21 @@ Notes:
 
 ## Art direction: looks, biomes and sprites
 
-Stages 1, 2 and 4 use the new art. The rest still run on `theme`, `background`
-and flat placeholders until they are moved over; both paths work side by side.
-
 **Looks** (`resources/looks/*.tres`, class `StageLook`) hold everything visual
-about a stage: sky gradient, sun, skyline strips, ground and road colours, sea
-or neon grid, how sprites are lit, and glow. Edit them in the inspector. A
-level opts in with one line in `_init()`:
+about a stage: sky gradient, sun, skyline strips, one-off sky features (moon,
+rainbow, balloons), aurora, ground and road colours, sea, neon grid or checker
+verge, how sprites are lit, and glow. Edit them in the inspector. A level picks
+one in `_init()`; without that line it gets the coastal look:
 
 ```gdscript
 look = load("res://resources/looks/desert.tres")
 ```
+
+**Changing along the way.** A stage can blend between looks by track position.
+Set `look_keyframes` at the end of `build()`; `level_12_sunset_valley.gd` goes
+from dry noon to lush to sunset this way. Blended looks need the same number of
+sky points and skyline strips. In split screen each driver sees the light for
+where they are. Use it on tours: on a circuit it would repeat every lap.
 
 **Biomes** (`scripts/scenery_biomes.gd`) say what grows beside what. In
 `build()`, once the road is laid:
@@ -128,7 +133,8 @@ SceneryScatter.plant(b, look, "stage_02")
 
 The last argument is the seed: the same string always gives the same scenery,
 so every time-trial run is on the same track. `near_gap` controls how
-punishing run-off is. Solidity belongs to the sprite, not to where it stands.
+punishing run-off is. Solidity belongs to the sprite, not to where it stands,
+so kerbside `rows` and `verge` cover must only use non-solid sprites.
 
 **Sprites** are SVGs in `assets/sprites/`, listed with their world size in
 `SpriteCatalog.ART`. To hand-edit one, just edit the file. To regenerate the
@@ -155,7 +161,8 @@ Checks: `godot --headless --script res://test_visuals.gd`.
 | Top speed, accel, off-road drag, centrifugal force | constants in `player_car.gd` |
 | Draw distance, fog density, FOV, camera height, road width, lane count | constants in `road_renderer.gd` |
 | Segment length, stripe width, curve/hill presets | constants in `track_builder.gd` |
-| Timer, traffic density, palette | per level in `scripts/levels/*.gd` |
+| Timer, traffic density | per level in `scripts/levels/*.gd` |
+| Colours, sky, lighting | `resources/looks/*.tres` |
 
 ## Audio
 

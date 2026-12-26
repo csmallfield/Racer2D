@@ -1,0 +1,49 @@
+[gd_resource type="Resource" script_class="StageLook" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/stage_look.gd" id="1"]
+
+[sub_resource type="Gradient" id="sky"]
+offsets = PackedFloat32Array(0, 0.5, 1)
+colors = PackedColorArray(0.3451, 0.7216, 1, 1, 0.7216, 0.6902, 1, 1, 1, 0.8157, 0.9255, 1)
+
+[resource]
+script = ExtResource("1")
+sky = SubResource("sky")
+layers = Array[Dictionary]([{
+"art": "bg_cloud_candy",
+"drop": 66.0,
+"parallax": 0.05,
+"scale": 0.95
+}, {
+"art": "bg_candy",
+"drop": 14.0,
+"parallax": 0.13,
+"scale": 0.95
+}])
+features = Array[Dictionary]([{
+"art": "sky_rainbow",
+"parallax": 0.03,
+"rise": 0.03,
+"size": 0.36,
+"x": 0.4
+}])
+ground_light = Color(0.5412, 0.9412, 0.8314, 1)
+ground_dark = Color(0.4314, 0.8941, 0.7843, 1)
+road_light = Color(0.6039, 0.4706, 0.8471, 1)
+road_dark = Color(0.5647, 0.4314, 0.8157, 1)
+rumble_light = Color(1, 1, 1, 1)
+rumble_dark = Color(1, 0.3098, 0.6275, 1)
+lane = Color(1, 0.9412, 0.6275, 1)
+fog = Color(1, 0.8157, 0.9333, 1)
+checker = true
+checker_a = Color(1, 0.6039, 0.8314, 1)
+checker_b = Color(1, 0.9412, 0.9804, 1)
+grade_shadow = Color(0.4157, 0.2275, 0.7843, 1)
+grade_light = Color(1, 1, 1, 1)
+grade_amount = 0.05
+rim_color = Color(1, 1, 1, 1)
+rim_amount = 0.45
+reflect_top = Color(1, 0.8157, 0.9569, 1)
+reflect_low = Color(0.6275, 0.9569, 1, 1)
+glow = 0.18
+biome = "candy"
