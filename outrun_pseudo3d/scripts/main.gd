@@ -30,6 +30,7 @@ const SETTINGS_ROWS: Array = [
 	{"label": "RENDER SCALE", "prop": "render_scale", "type": "pct",
 			"step": 0.25, "min": 0.5, "max": 1.0},
 	{"label": "VSYNC", "prop": "vsync", "type": "bool"},
+	{"label": "GLOW + SMOOTHING", "prop": "finish", "type": "bool"},
 	{"label": "MUSIC VOLUME", "prop": "music_volume", "type": "pct", "step": 0.1},
 	{"label": "SFX VOLUME", "prop": "sfx_volume", "type": "pct", "step": 0.1},
 	{"label": "RETRO FILTER", "prop": "crt_enabled", "type": "bool"},
@@ -298,6 +299,11 @@ func _load_level(idx: int) -> void:
 	level_index = ((idx % level_paths.size()) + level_paths.size()) % level_paths.size()
 	var script: GDScript = load(level_paths[level_index])
 	level = script.new()
+	if level.look != null:
+		level.theme.merge(level.look.theme(), true)
+		SpriteCatalog.set_reflections(level.look.reflect_top, level.look.reflect_low)
+	else:
+		SpriteCatalog.set_reflections(level.theme.sky_bottom.lightened(0.2), level.theme.sun)
 	# A cup manifest is just a track list, so a round's type comes from its
 	# level rather than a cup-wide flag — mixed cups work for free.
 	if series != null:
@@ -1647,7 +1653,8 @@ func _check_collisions(i: int, prev_z: float, dt: float) -> void:
 				if not def.collidable:
 					continue
 				if not Contact.lateral(p.x, player_w, spr.offset,
-						def.world_w / RoadRenderer.ROAD_WIDTH, Contact.M_SCENERY):
+						float(spr.get("hit_w", def.world_w)) / RoadRenderer.ROAD_WIDTH,
+						Contact.M_SCENERY):
 					continue
 				# Scenery is static, so its travel is zero.
 				if not Contact.hit_span(from_z, to_z, player_l,

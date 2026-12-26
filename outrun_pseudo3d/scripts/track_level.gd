@@ -22,6 +22,11 @@ var checkpoint_count := 11   # evenly spaced; time_limit is split across section
 var laps := 0
 var music := ""              # sound name in assets/audio/, e.g. "music_coastal"
 
+## Art direction for the stage (resources/looks/*.tres). When set, it supplies
+## the sky, the scenery lighting and most of `theme`; when null, the stage
+## uses `theme` and `background` below as they are.
+var look: StageLook = null
+
 ## Colors used by the renderer. Override any/all of these per level.
 var theme := {
 	"sky_top": Color(0.15, 0.35, 0.8),

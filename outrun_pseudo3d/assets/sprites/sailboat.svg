@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 360" width="300" height="360">
+<path d="M150 20V290" fill="none" stroke="#fff" stroke-width="7"/>
+<path d="M160 24Q270 170 266 276H160Z" fill="#ffffff" />
+<path d="M160 24Q230 180 222 276H160Z" fill="#ffd0e0" />
+<path d="M140 60Q60 190 44 276H140Z" fill="#ff5f9a" />
+<path d="M20 292H284Q262 344 220 346H78Q40 342 20 292Z" fill="#ffffff" />
+<path d="M20 292H284L276 308H26Z" fill="#12a8d8" />
+</svg>

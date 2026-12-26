@@ -17,6 +17,7 @@ var window_size_idx := -1      # index into DisplayConfig.presets(); -1 = auto
 var aspect_mode := DisplayConfig.ASPECT_AUTO
 var render_scale := 1.0        # content_scale_factor: 0.5 / 0.75 / 1.0
 var vsync := true
+var finish := true             # edge smoothing + glow pass (RoadRenderer)
 
 var music_volume := 1.0        # 0..1 linear
 var sfx_volume := 1.0
@@ -172,6 +173,7 @@ func save() -> void:
 		"window_mode": window_mode, "monitor": monitor,
 		"window_size": window_size_idx, "aspect_mode": aspect_mode,
 		"render_scale": render_scale, "vsync": vsync,
+		"finish": finish,
 		"music": music_volume, "sfx": sfx_volume,
 		"crt": crt_enabled, "curvature": crt_curvature,
 		"scanlines": crt_scanlines, "fringe": crt_fringe,
@@ -207,6 +209,7 @@ func _load() -> void:
 		# v1 save: the old bool only distinguished fullscreen from windowed.
 		window_mode = (DisplayConfig.MODE_FULLSCREEN if bool(d.get("fullscreen", false))
 				else DisplayConfig.MODE_WINDOWED)
+	finish = bool(d.get("finish", finish))
 	music_volume = float(d.get("music", music_volume))
 	sfx_volume = float(d.get("sfx", sfx_volume))
 	crt_enabled = bool(d.get("crt", crt_enabled))

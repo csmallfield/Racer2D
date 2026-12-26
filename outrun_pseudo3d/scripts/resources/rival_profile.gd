@@ -1,8 +1,8 @@
 class_name RivalProfile
 extends Resource
 ## One AI opponent. Roster order in RaceSettings = grid order (last entry
-## starts on pole). Livery color drives both the generated placeholder car
-## and the progress-bar dot; assign car_texture to use real art instead.
+## starts on pole). Livery color drives both the car's paint
+## and the progress-bar dot.
 
 @export var display_name := "RIVAL"
 @export var color := Color.WHITE
@@ -12,8 +12,10 @@ extends Resource
 ## Signed preferred lane in road-halves (-1..1); the racing line they hold
 ## when nothing needs dodging.
 @export_range(-0.85, 0.85) var preferred_lane := 0.4
-## Optional sprite art. Leave empty to generate a placeholder in `color`
-## with a racing stripe. World size stays 510x295 units.
+## Which car SVG in assets/sprites/ they drive, painted in `color`.
+@export_enum("car_arrow", "car_spyder", "car_gt") var car_body := "car_arrow"
+## Optional finished sprite, used instead of car_body. World size stays
+## 510x295 units.
 @export var car_texture: Texture2D
 
 @export_group("Boost")

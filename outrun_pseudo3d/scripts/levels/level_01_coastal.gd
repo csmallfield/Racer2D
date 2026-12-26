@@ -9,22 +9,12 @@ func _init() -> void:
 	time_limit = 255.0
 	traffic_count = 72
 	music = "music_coastal"
-	theme = {
-		"sky_top": Color(0.12, 0.35, 0.82),
-		"sky_bottom": Color(0.55, 0.78, 0.95),
-		"sun": Color(1.0, 0.96, 0.8),
-		"hills": Color(0.2, 0.45, 0.4),
-		"grass_light": Color(0.34, 0.66, 0.2),
-		"grass_dark": Color(0.29, 0.58, 0.17),
-		"road_light": Color(0.43, 0.43, 0.45),
-		"road_dark": Color(0.39, 0.39, 0.41),
-		"rumble_light": Color(0.93, 0.93, 0.93),
-		"rumble_dark": Color(0.78, 0.13, 0.13),
-		"lane": Color(0.92, 0.92, 0.92),
-		"fog": Color(0.55, 0.78, 0.95),
+	look = load("res://resources/looks/coastal.tres")
+	# The rest of the palette comes from the look.
+	theme.merge({
 		"start": Color(0.95, 0.95, 0.95),
 		"finish": Color(0.08, 0.08, 0.08),
-	}
+	}, true)
 
 
 func build(b: TrackBuilder) -> void:
@@ -89,14 +79,4 @@ func build(b: TrackBuilder) -> void:
 	b.add_curve(R.LENGTH.MEDIUM, -R.CURVE.MEDIUM)
 	b.add_downhill_to_end()
 
-	var end := b.segments.size()
-	b.add_scenery("palm", 20, end, 6, 1.0)
-	b.add_scenery("palm", 25, end, 7, -1.0)
-	b.add_scenery("tree", 40, end, 13, -1.0, 1.8, 3.6)
-	b.add_scenery("tree", 55, end, 17, 1.0, 1.8, 3.6)
-	b.add_scenery("rock", 100, end, 41, -1.0, 1.4, 2.2)
-
-	# Billboards flanking the start.
-	b.add_sprite(30, "sign", -1.3)
-	b.add_sprite(30, "sign", 1.3)
-	b.add_sprite(120, "sign", -1.3)
+	SceneryScatter.plant(b, look, "stage_01")

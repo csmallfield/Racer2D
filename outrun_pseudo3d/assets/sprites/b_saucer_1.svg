@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 1460" width="360" height="1460">
+<defs><linearGradient id="g_b_saucer_1" x1="0" y1="0" x2="0" y2="1460" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#2a0f45"/><stop offset=".6" stop-color="#2a0f45"/><stop offset="1" stop-color="#6a1a68"/></linearGradient></defs>
+<path d="M130 1460Q164 900 158 330H202Q196 900 230 1460Z" fill="#451a62" />
+<path d="M182 330H202Q196 900 230 1460H186Z" fill="#180828" />
+<path d="M60 1460Q150 1180 162 860L172 860Q166 1200 104 1460ZM300 1460Q210 1180 198 860L188 860Q194 1200 256 1460Z" fill="url(#g_b_saucer_1)" />
+<path d="M40 292L110 350H250L320 292Z" fill="#180828" />
+<path d="M22 262Q180 300 338 262L320 292Q180 326 40 292Z" fill="#ff9ad8" />
+<path d="M22 262Q90 212 180 206Q270 212 338 262Q180 300 22 262Z" fill="#451a62" />
+<path d="M120 214Q180 176 240 214Q180 224 120 214Z" fill="#2a0f45" />
+<path d="M22 262Q180 302 338 262" fill="none" stroke="#ff2bd6" stroke-width="15.6" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".28"/><path d="M22 262Q180 302 338 262" fill="none" stroke="#ff2bd6" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" /><path d="M22 262Q180 302 338 262" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".85"/>
+<rect x="176" y="40" width="8" height="150" rx="0" fill="#451a62" />
+<circle cx="180" cy="36" r="8" fill="#ff2a4a" />
+<rect x="120" y="310" width="10" height="20" rx="0" fill="#ffc46a" />
+<rect x="140" y="310" width="10" height="20" rx="0" fill="#ffc46a" />
+<rect x="160" y="310" width="10" height="20" rx="0" fill="#ffc46a" />
+<rect x="180" y="310" width="10" height="20" rx="0" fill="#ffc46a" />
+<rect x="200" y="310" width="10" height="20" rx="0" fill="#ffc46a" />
+<rect x="220" y="310" width="10" height="20" rx="0" fill="#ffc46a" />
+<path d="M180 380V1400" fill="none" stroke="#ff8a2a" stroke-width="10.4" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".28"/><path d="M180 380V1400" fill="none" stroke="#ff8a2a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" /><path d="M180 380V1400" fill="none" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" stroke-opacity=".85"/>
+</svg>

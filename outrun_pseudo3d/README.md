@@ -1,7 +1,7 @@
 # OutRun Pseudo-3D — First Pass
 
-An OutRun-style pseudo-3D arcade racer prototype for **Godot 4.7**. All art is
-runtime-generated placeholder graphics designed to be swapped out later.
+An OutRun-style pseudo-3D arcade racer prototype for **Godot 4.7**. Art is
+SVG, with runtime-generated placeholders on stages not yet converted.
 Levels are authored entirely in standalone scripts — no track data is
 hard-coded into the engine.
 
@@ -59,7 +59,10 @@ scripts/
   player_car.gd                   # arcade physics + input
   track_builder.gd                # level authoring API (segments, curves, hills, scenery)
   track_level.gd                  # base class every level extends
-  sprite_catalog.gd               # placeholder art generator / sprite registry
+  sprite_catalog.gd               # sprite registry, car liveries, placeholders
+  scenery_scatter.gd              # seeded roadside planting
+  scenery_biomes.gd               # what grows beside what, per biome
+  stage_backdrop.gd               # sky, sun and skyline for stages with a look
   hud.gd                          # speed, timer, stage, messages
   levels/
     level_01_coastal.gd           # example stage (reference for the API)
@@ -102,26 +105,48 @@ Notes:
 - End every track with `add_downhill_to_end()` so the loop point (finish →
   start) doesn't pop in altitude.
 
-## Replacing the placeholder art
+## Art direction: looks, biomes and sprites
 
-All sprites live in `sprite_catalog.gd`. Each entry is:
+Stages 1, 2 and 4 use the new art. The rest still run on `theme`, `background`
+and flat placeholders until they are moved over; both paths work side by side.
+
+**Looks** (`resources/looks/*.tres`, class `StageLook`) hold everything visual
+about a stage: sky gradient, sun, skyline strips, ground and road colours, sea
+or neon grid, how sprites are lit, and glow. Edit them in the inspector. A
+level opts in with one line in `_init()`:
 
 ```gdscript
-_cache["tree"] = {
-    "texture": <Texture2D>,   # swap this for load("res://assets/tree.png")
-    "world_w": 1300.0,        # size in world units (road is 4000 wide)
-    "world_h": 2300.0,
-    "collidable": true,
-}
+look = load("res://resources/looks/desert.tres")
 ```
 
-Drop PNGs into an `assets/` folder, replace the `_make_*()` call with a
-`load()`, adjust `world_w/world_h` to taste. Nothing else needs to change —
-the renderer and collision system only read these defs. Sprites are drawn
-bottom-anchored and stretched to `world_w × world_h`, so texture aspect
-ratio doesn't need to match.
+**Biomes** (`scripts/scenery_biomes.gd`) say what grows beside what. In
+`build()`, once the road is laid:
 
-Road/grass/sky colors are per-level in each level's `theme` dictionary.
+```gdscript
+SceneryScatter.plant(b, look, "stage_02")
+```
+
+The last argument is the seed: the same string always gives the same scenery,
+so every time-trial run is on the same track. `near_gap` controls how
+punishing run-off is. Solidity belongs to the sprite, not to where it stands.
+
+**Sprites** are SVGs in `assets/sprites/`, listed with their world size in
+`SpriteCatalog.ART`. To hand-edit one, just edit the file. To regenerate the
+set, run `python3 tools/art/build.py` from the repo root, and list anything you
+edited by hand in `KEEP` there first or it will be overwritten. Raster scale
+and mipmaps are ordinary import settings.
+
+**Cars** are also SVG, but recoloured at runtime: the exact hex colours listed
+as `SLOT_*` in `sprite_catalog.gd` are swapped for the racer's paint and for
+the stage's sky. A racer picks a body with `car_body` on their profile, or
+`car_texture` overrides it with finished art.
+
+**Lighting** happens in `sprite_lit.gdshader`: palette grading, edge light and
+fog. Bright saturated pixels count as light sources and are left alone, which
+is what keeps neon neon. `road_smooth.gdshader` anti-aliases the road and
+`glow.gdshader` adds the bloom; Settings > GLOW + SMOOTHING turns both off.
+
+Checks: `godot --headless --script res://test_visuals.gd`.
 
 ## Tuning cheat sheet
 

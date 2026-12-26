@@ -11,6 +11,12 @@ extends Node2D
 ## Everything is drawn immediate-mode in _draw() each frame: road polygons
 ## front-to-back with a clip line (maxy), then sprites back-to-front
 ## (painter's algorithm) clipped against each segment's stored clip line.
+##
+## Per view, bottom to top: this node (sky and road), _smooth (road edges),
+## _billboards (every sprite, through sprite_lit.gdshader), _glow. _billboards
+## has no script: its commands are issued from _draw() here,
+## because segments cache their projection and split-screen views share them,
+## so a view must finish with a segment before the next view reprojects it.
 
 const ROAD_WIDTH := 2000.0     # half-width of the road in world units
 ## Camera/view tunables come from resources/camera_settings.tres.
@@ -37,6 +43,76 @@ var _ref_w := 1920.0             # aspect-locked width (16:9 of height): ALL
 								 # world scaling uses this, so wide viewports
 								 # (2P split) keep the 1P composition and the
 								 # extra width becomes pure peripheral view.
+
+## Per-draw weights for sprite_lit.gdshader, carried in modulate:
+## r = palette grade, g = edge light, b = edge light width, a = fog.
+## Cars take less grade than scenery so liveries stay recognisable.
+const PROP_LIGHT := Color(1.0, 1.0, 1.0, 0.0)
+const CAR_LIGHT := Color(0.3, 0.6, 1.0, 0.0)
+const PLAYER_LIGHT := Color(0.3, 0.7, 1.0, 0.0)
+const RIM_FULL_WIDTH := 1100.0   # wider sprites get a proportionally thinner edge
+const FOG_CULL := 0.97           # a prop this deep in the haze is invisible
+
+var _billboards := Node2D.new()
+var _canvas: RID                 # _billboards' canvas item
+var _light := ShaderMaterial.new()
+var _smooth := ColorRect.new()
+var _glow := ColorRect.new()
+var _glow_copy := BackBufferCopy.new()
+var _look: StageLook             # null on stages still using theme + background
+var _look_level: TrackLevel      # which level _look was read from
+var _grid_pts := PackedVector2Array()
+var _grid_cols := PackedColorArray()
+
+
+func _ready() -> void:
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+	_light.shader = load("res://assets/shaders/sprite_lit.gdshader")
+	_add_pass(_smooth, "res://assets/shaders/road_smooth.gdshader")
+	_billboards.material = _light
+	add_child(_billboards)
+	_canvas = _billboards.get_canvas_item()
+	# The engine grabs the screen once per canvas; without a second grab the
+	# glow would see the frame as it was before the sprites went on.
+	_glow_copy.copy_mode = BackBufferCopy.COPY_MODE_VIEWPORT
+	add_child(_glow_copy)
+	_add_pass(_glow, "res://assets/shaders/glow.gdshader")
+
+
+func _add_pass(rect: ColorRect, shader: String) -> void:
+	var m := ShaderMaterial.new()
+	m.shader = load(shader)
+	rect.material = m
+	rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(rect)
+
+
+func _place_passes(vp: Vector2) -> void:
+	_smooth.visible = Settings.finish
+	_glow.visible = Settings.finish and _look != null and _look.glow > 0.0
+	_glow_copy.visible = _glow.visible
+	for rect: ColorRect in [_smooth, _glow]:
+		rect.position = -position      # stay put while the view shakes
+		rect.size = vp
+
+
+## Pick up the current level's art direction. Cheap to call every frame.
+func _sync_look() -> void:
+	if _look_level == main.level:
+		return
+	_look_level = main.level
+	_look = main.level.look
+	var l := _look if _look != null else StageLook.new()
+	_light.set_shader_parameter("grade_shadow", _rgb(l.grade_shadow))
+	_light.set_shader_parameter("grade_light", _rgb(l.grade_light))
+	_light.set_shader_parameter("grade_amount", l.grade_amount)
+	_light.set_shader_parameter("rim_color", _rgb(l.rim_color))
+	_light.set_shader_parameter("rim_amount", l.rim_amount)
+	(_glow.material as ShaderMaterial).set_shader_parameter("glow", l.glow)
+
+
+static func _rgb(c: Color) -> Vector3:
+	return Vector3(c.r, c.g, c.b)
 
 
 ## Aim the camera along the road instead of dead level.
@@ -107,8 +183,11 @@ func _draw() -> void:
 	var vp := get_viewport_rect().size
 	_ref_w = minf(vp.x, vp.y * 16.0 / 9.0)
 	# Resolve the palette once per frame so the background and the road agree.
+	_sync_look()
 	var th := _resolve_theme()
 	_update_pitch()
+	_light.set_shader_parameter("fog_color", _rgb(th.fog))   # keyframes can move it
+	_place_passes(vp)
 	_draw_background(vp.x, vp.y, th)
 	_draw_road_and_sprites(vp.x, vp.y, th)
 
@@ -133,6 +212,9 @@ func _draw_background(w: float, h: float, th: Dictionary) -> void:
 	# it, so an off-screen horizon would produce inverted rectangles rather
 	# than simply scrolling out of view.
 	var horizon := clampf(h * 0.5 - _pitch * h * 0.5, 0.0, h)
+	if _look != null:
+		StageBackdrop.draw(self, w, h, horizon, _look, hill_offset)
+		return
 	# Sky gradient.
 	var pts := PackedVector2Array([
 		Vector2(0, 0), Vector2(w, 0), Vector2(w, horizon), Vector2(0, horizon)])
@@ -256,6 +338,8 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 	# grass that bleeds in near the exit (kills the flashing mouth) and nearer
 	# slices correctly overlap farther ones.
 	var tunnel_slices: Array = []
+	_grid_pts.clear()
+	_grid_cols.clear()
 
 	for n in range(draw_distance):
 		var seg: Dictionary = segments[(base.index + n) % seg_count]
@@ -281,6 +365,9 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 			tunnel_slices.append({"seg": seg, "fog": _fog_amount(n)})
 		maxy = seg.p2.screen.y
 
+	if not _grid_pts.is_empty():
+		_flush_grid()
+
 	# --- Pass 1b: tunnel enclosure (ceiling + walls), far->near, on top of
 	# the road pass so exterior grass can't overpaint the bore. ---
 	for i in range(tunnel_slices.size() - 1, -1, -1):
@@ -298,10 +385,12 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 			player.position_z + player_z(), track_len)).index - base.index),
 			float(seg_count)))
 	var player_drawn := false
+	RenderingServer.canvas_item_clear(_canvas)
 	for n in range(draw_distance - 1, 0, -1):
 		var seg: Dictionary = segments[(base.index + n) % seg_count]
 		var fog := _fog_amount(n)
-		var fog_mod := Color.WHITE.lerp(th.fog, fog * 0.8)
+		var car_light := Color(CAR_LIGHT, fog)
+		var prop_light := Color(PROP_LIGHT, fog)
 
 		if n == player_rel:
 			var pdist := player_z()
@@ -309,19 +398,19 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 				if int(car.get("pidx", -1)) == player_index:
 					continue
 				if fposmod(float(car.z) - player.position_z, track_len) > pdist:
-					_draw_world_car(car, seg, fog_mod, w, h)
+					_draw_world_car(car, seg, car_light, w, h)
 			_draw_player(w, h)
 			player_drawn = true
 			for car in seg.cars:
 				if int(car.get("pidx", -1)) == player_index:
 					continue
 				if fposmod(float(car.z) - player.position_z, track_len) <= pdist:
-					_draw_world_car(car, seg, fog_mod, w, h)
+					_draw_world_car(car, seg, car_light, w, h)
 		else:
 			for car in seg.cars:
 				if int(car.get("pidx", -1)) == player_index:
 					continue   # this view's own player is drawn locally
-				_draw_world_car(car, seg, fog_mod, w, h)
+				_draw_world_car(car, seg, car_light, w, h)
 
 		for pu in seg.pickups:
 			if bool(pu.taken):
@@ -332,22 +421,42 @@ func _draw_road_and_sprites(w: float, h: float, th: Dictionary) -> void:
 			var hover: float = 150.0 + sin(Time.get_ticks_msec() * 0.004
 					+ float(seg.index)) * 60.0
 			var py: float = seg.p1.screen.y - hover * psc * h * 0.5
-			_draw_sprite("boost_pickup", psc, px, py, seg.clip, w, fog_mod)
+			_draw_sprite(SpriteCatalog.get_def("boost_pickup"), psc, px, py, seg.clip, w, prop_light)
 
 		if seg.get("tunnel", false):
 			continue   # no roadside billboards inside the bore
-		for spr in seg.sprites:
-			var sc: float = seg.p1.screen.scale
-			var sx: float = seg.p1.screen.x + sc * float(spr.offset) * ROAD_WIDTH * _ref_w * 0.5
-			var sy: float = seg.p1.screen.y
-			_draw_sprite(spr.name, sc, sx, sy, seg.clip, w, fog_mod)
+		if fog < FOG_CULL:
+			_draw_props(seg.decor, seg, w, prop_light)
+			_draw_props(seg.sprites, seg, w, prop_light)
 
 	if not player_drawn:
 		_draw_player(w, h)
 
 
+## Roadside props for one segment, each at its own depth within it.
+func _draw_props(props: Array, seg: Dictionary, w: float, light: Color) -> void:
+	if props.is_empty():
+		return
+	var near: Dictionary = seg.p1.screen
+	var far: Dictionary = seg.p2.screen
+	var lateral := ROAD_WIDTH * _ref_w * 0.5
+	for spr in props:
+		var t := fposmod(float(spr.z), TrackBuilder.SEGMENT_LENGTH) / TrackBuilder.SEGMENT_LENGTH
+		var sc: float = lerpf(near.scale, far.scale, t)
+		var x: float = lerpf(near.x, far.x, t) + sc * float(spr.offset) * lateral
+		# Reject on x before anything else: with scenery this wide, most
+		# nearby props are off to the side of the frame.
+		var def: Dictionary = spr.def if spr.has("def") else SpriteCatalog.get_def(spr.name)
+		var size: float = spr.get("size", 1.0)
+		var reach: float = def.world_w * size * sc * _ref_w * 0.25
+		if x + reach < 0.0 or x - reach > w:
+			continue
+		_draw_sprite(def, sc * size, x, lerpf(near.y, far.y, t), seg.clip, w, light,
+				-1.0, spr.get("flip", false))
+
+
 ## One world car (traffic, rival, or another player's mirror).
-func _draw_world_car(car: Dictionary, seg: Dictionary, fog_mod: Color,
+func _draw_world_car(car: Dictionary, seg: Dictionary, light: Color,
 		w: float, h: float) -> void:
 	var seg_len := TrackBuilder.SEGMENT_LENGTH
 	var percent := fposmod(float(car.z), seg_len) / seg_len
@@ -356,7 +465,7 @@ func _draw_world_car(car: Dictionary, seg: Dictionary, fog_mod: Color,
 			+ sc * float(car.offset) * ROAD_WIDTH * _ref_w * 0.5
 	var sy := lerpf(seg.p1.screen.y, seg.p2.screen.y, percent)
 	var air_px: float = minf(float(car.air) * sc * h * 0.5, h * 0.35)
-	_draw_sprite(car.sprite, sc, sx, sy, seg.clip, w, fog_mod, air_px)
+	_draw_sprite(SpriteCatalog.get_def(car.sprite), sc, sx, sy, seg.clip, w, light, air_px)
 
 
 ## Fogged grass/road/rumble colors for a segment (specials included).
@@ -423,10 +532,77 @@ func _draw_segment(seg: Dictionary, w: float, h: float, fog: float,
 	# so it never covers the bright exit further down the bore.) The ceiling
 	# and walls are drawn later in Pass 1b, on top of exterior geometry.
 	draw_rect(Rect2(0, y2, w, y1 - y2), grass)
+	if _look != null and not seg.get("tunnel", false):
+		if _look.sea_from > 0.0:
+			_draw_sea(seg.index, w, fog, x1, y1, w1, x2, y2, w2)
+		if _look.grid:
+			_add_grid(seg.index, w, fog, x1, y1, w1, x2, y2, w2)
 
 	var draw_lanes: bool = seg.color == 0 and seg.special == ""
 	var lane_col: Color = th.lane.lerp(th.fog, fog)
 	_draw_ribbon(x1, y1, w1, x2, y2, w2, road, rumble, draw_lanes, lane_col)
+
+
+## The shoreline wanders with segment index; both edges of a slice ask for
+## their own so neighbouring slices meet.
+func _shore(index: int) -> float:
+	return _look.sea_from + 0.16 * sin(index * 0.13) + 0.08 * sin(index * 0.37)
+
+
+func _draw_sea(index: int, w: float, fog: float, x1: float, y1: float, w1: float,
+		x2: float, y2: float, w2: float) -> void:
+	var a := x1 + _shore(index) * w1
+	var b := x2 + _shore(index + 1) * w2
+	if minf(a, b) > w:
+		return
+	var foam: Color = _look.foam.lerp(_look.fog, fog)
+	# Water keeps a little colour at the horizon, or it turns into sky.
+	var water: Color = (_look.sea_light if (index >> 1) % 2 else _look.sea_dark) \
+			.lerp(_look.fog, fog * 0.8)
+	_quad(a - 0.16 * w1, y1, maxf(w, a), y1, maxf(w, b), y2, b - 0.16 * w2, y2, foam)
+	_quad(a, y1, maxf(w, a), y1, maxf(w, b), y2, b, y2, water)
+	if index % 5 < 2:      # glints
+		var g := 0.5 + fposmod(index * 0.618, 1.0) * 5.0
+		_quad(a + g * w1, y1, a + (g + 0.9) * w1, y1, b + (g + 0.9) * w2, y2, b + g * w2, y2,
+				water.lerp(foam, 0.55))
+
+
+## Neon grid lines for one slice. Collected and drawn in a single call: a
+## polygon each would be several thousand draws a frame. Slices never overlap
+## (each starts at the last one's clip line), so batching keeps the order.
+func _add_grid(index: int, w: float, fog: float, x1: float, y1: float, w1: float,
+		x2: float, y2: float, w2: float) -> void:
+	if fog > 0.95:
+		return
+	var col: Color = _look.grid_color.lerp(_look.fog, fog)
+	var t1 := maxf(w1 * 0.022, 1.0)
+	var t2 := maxf(w2 * 0.022, 1.0)
+	for k in range(_look.grid_lines):
+		var o := 1.5 + k * _look.grid_spacing
+		for side: float in [-o, o]:
+			var a := x1 + side * w1
+			var b := x2 + side * w2
+			if maxf(a, b) > -t1 and minf(a, b) < w + t1:
+				_grid_quad(a - t1, a + t1, y1, b + t2, b - t2, y2, col)
+	if index % _look.grid_every == 0:
+		var y := y1 - clampf((y1 - y2) * 0.22, 1.5, 9.0)
+		var kerb := w1 * 1.17
+		_grid_quad(0.0, maxf(x1 - kerb, 0.0), y1, maxf(x1 - kerb, 0.0), 0.0, y, col)
+		_grid_quad(minf(x1 + kerb, w), w, y1, w, minf(x1 + kerb, w), y, col)
+
+
+func _grid_quad(ax: float, bx: float, y1: float, cx: float, dx: float, y2: float,
+		col: Color) -> void:
+	var a := Vector2(ax, y1)
+	var c := Vector2(cx, y2)
+	_grid_pts.append_array([a, Vector2(bx, y1), c, a, c, Vector2(dx, y2)])
+	for i in range(6):
+		_grid_cols.append(col)
+
+
+func _flush_grid() -> void:
+	var idx := PackedInt32Array(range(_grid_pts.size()))
+	RenderingServer.canvas_item_add_triangle_array(get_canvas_item(), idx, _grid_pts, _grid_cols)
 
 
 ## Roof and walls for one tunnel slice. The ceiling is the road quad mirrored
@@ -497,23 +673,19 @@ func _quad(ax: float, ay: float, bx: float, by: float,
 ## segment's projection scale, clipped against the road's crest line.
 ## air_px >= 0 marks a car: a soft ground shadow is drawn at road level
 ## (shrinking with height) and the sprite is raised by the air offset.
-func _draw_sprite(sprite_name: String, scale_factor: float, x: float, y: float,
-		clip_y: float, w: float, fog_mod: Color, air_px: float = -1.0) -> void:
-	var def: Dictionary = SpriteCatalog.get_def(sprite_name)
+func _draw_sprite(def: Dictionary, scale_factor: float, x: float, y: float,
+		clip_y: float, w: float, light: Color, air_px: float = -1.0,
+		flip: bool = false) -> void:
 	var dest_w: float = def.world_w * scale_factor * _ref_w * 0.5
 	var dest_h: float = def.world_h * scale_factor * _ref_w * 0.5
-	if dest_w < 1.5 or dest_h < 1.5:
+	if dest_w < 1.5 or dest_h < 1.5 or x + dest_w * 0.5 < 0.0 or x - dest_w * 0.5 > w:
 		return
 	if air_px >= 0.0:
 		# Shadow stays on the road; skip it when a nearer crest hides the
-		# ground line. 15% black, squashed circle.
+		# ground line.
 		if clip_y <= 0.0 or y < clip_y:
-			var shrink := clampf(1.0 - air_px / 90.0, 0.55, 1.0)
-			draw_set_transform(Vector2(x, y - 1.0), 0.0, Vector2(1.0, 0.28))
-			draw_circle(Vector2.ZERO, dest_w * 0.46 * shrink, Color(0, 0, 0, 0.15))
-			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			_draw_shadow(x, y, dest_w * clampf(1.0 - air_px / 90.0, 0.55, 1.0), light.a)
 		y -= air_px
-	var dest_x := x - dest_w * 0.5
 	var dest_y := y - dest_h
 
 	# Clip the bottom of sprites hidden behind a nearer hill crest.
@@ -525,11 +697,19 @@ func _draw_sprite(sprite_name: String, scale_factor: float, x: float, y: float,
 	var visible_ratio := 1.0 - clip_h / dest_h
 
 	var tex: Texture2D = def.texture
-	draw_texture_rect_region(
-		tex,
-		Rect2(dest_x, dest_y, dest_w, dest_h * visible_ratio),
-		Rect2(0, 0, tex.get_width(), tex.get_height() * visible_ratio),
-		fog_mod)
+	light.b = minf(1.0, RIM_FULL_WIDTH / float(def.world_w))
+	# A negative width mirrors the sprite in place.
+	RenderingServer.canvas_item_add_texture_rect_region(_canvas,
+			Rect2(x - dest_w * 0.5, dest_y, -dest_w if flip else dest_w, dest_h * visible_ratio),
+			tex.get_rid(),
+			Rect2(0, 0, tex.get_width(), tex.get_height() * visible_ratio), light)
+
+
+func _draw_shadow(x: float, y: float, car_w: float, fog: float) -> void:
+	var sw := car_w * 1.08
+	RenderingServer.canvas_item_add_texture_rect(_canvas,
+			Rect2(x - sw * 0.5, y - sw * 0.13, sw, sw * 0.2),
+			SpriteCatalog.art("shadow").get_rid(), false, Color(0, 0, 0, fog))
 
 
 # === PLAYER ===
@@ -557,15 +737,13 @@ func _draw_player(w: float, h: float) -> void:
 			- cs.aesthetic_lift * h - pitch_px
 	var air_px: float = player.air * sc * h * 0.5
 	if shadow_y < h + 20.0:
-		var shrink := clampf(1.0 - air_px / 120.0, 0.55, 1.0)
-		draw_set_transform(Vector2(cx, shadow_y), 0.0, Vector2(1.0, 0.28))
-		draw_circle(Vector2.ZERO, dw * 0.46 * shrink, Color(0, 0, 0, 0.15))
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+		_draw_shadow(cx, shadow_y, dw * clampf(1.0 - air_px / 120.0, 0.55, 1.0), 0.0)
 	var cy := car_bottom - dh * 0.5 + player.bounce
 	var tilt: float = 0.06 * player.steer_dir * (player.speed / GameConfig.player.max_speed)
-	draw_set_transform(Vector2(cx, cy), tilt, Vector2.ONE)
-	draw_texture_rect(def.texture, Rect2(-dw * 0.5, -dh * 0.5, dw, dh), false)
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	RenderingServer.canvas_item_add_set_transform(_canvas, Transform2D(tilt, Vector2(cx, cy)))
+	RenderingServer.canvas_item_add_texture_rect(_canvas, Rect2(-dw * 0.5, -dh * 0.5, dw, dh),
+			def.texture.get_rid(), false, PLAYER_LIGHT)
+	RenderingServer.canvas_item_add_set_transform(_canvas, Transform2D.IDENTITY)
 
 
 ## Snap the camera on the next frame (level loads, restarts).

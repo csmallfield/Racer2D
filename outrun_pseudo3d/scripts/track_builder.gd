@@ -67,7 +67,8 @@ func _add_segment(curve: float, y: float) -> void:
 		"curve": curve,
 		"p1": _make_point(last_y(), i * SEGMENT_LENGTH),
 		"p2": _make_point(y, (i + 1) * SEGMENT_LENGTH),
-		"sprites": [],
+		"sprites": [],        # may be solid: the collision scan walks these
+		"decor": [],          # never solid (SceneryScatter)
 		"cars": [],
 		"clip": 0.0,
 		"looped": false,

@@ -1,0 +1,43 @@
+[gd_resource type="Resource" script_class="StageLook" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/resources/stage_look.gd" id="1"]
+
+[sub_resource type="Gradient" id="sky"]
+offsets = PackedFloat32Array(0, 0.35, 0.68, 0.88, 1)
+colors = PackedColorArray(0.1098, 0.03922, 0.2902, 1, 0.4157, 0.07843, 0.5098, 1, 1, 0.2471, 0.5255, 1, 1, 0.5412, 0.2902, 1, 1, 0.8235, 0.4157, 1)
+
+[resource]
+script = ExtResource("1")
+sky = SubResource("sky")
+sun = "sun_synth"
+sun_x = 0.62
+sun_radius = 0.135
+sun_rise = 0.113
+layers = Array[Dictionary]([{
+"art": "bg_mesas_far",
+"drop": 14.0,
+"parallax": 0.08,
+"scale": 0.9
+}, {
+"art": "bg_mesas",
+"drop": 16.0,
+"parallax": 0.16,
+"scale": 0.95
+}])
+ground_light = Color(0.6902, 0.2275, 0.4471, 1)
+ground_dark = Color(0.6118, 0.1843, 0.4235, 1)
+road_light = Color(0.2902, 0.1373, 0.3451, 1)
+road_dark = Color(0.2627, 0.1216, 0.3216, 1)
+rumble_light = Color(1, 0.7059, 0.3529, 1)
+rumble_dark = Color(0.7608, 0.1216, 0.4314, 1)
+lane = Color(1, 0.8471, 0.5412, 1)
+fog = Color(1, 0.6039, 0.3843, 1)
+grade_shadow = Color(0.1647, 0.04706, 0.2902, 1)
+grade_light = Color(1, 0.6039, 0.3529, 1)
+grade_amount = 0.62
+rim_color = Color(1, 0.8157, 0.4392, 1)
+rim_amount = 0.95
+reflect_top = Color(1, 0.6902, 0.3765, 1)
+reflect_low = Color(1, 0.3725, 0.6275, 1)
+glow = 0.6
+biome = "desert"
